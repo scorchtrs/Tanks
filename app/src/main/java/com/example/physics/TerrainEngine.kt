@@ -20,7 +20,7 @@ class TerrainEngine(
 
     fun generate(seed: Long = System.currentTimeMillis(), style: TerrainStyle = TerrainStyle.HILLS) {
         val rand = Random(seed)
-        val baseBaseline = worldHeight * 0.58f
+        val baseBaseline = worldHeight * 0.54f
         val amp1 = when (style) {
             TerrainStyle.HILLS -> worldHeight * 0.16f
             TerrainStyle.PEAKS -> worldHeight * 0.25f
@@ -55,8 +55,8 @@ class TerrainEngine(
                 }
             }
 
-            // Clamp so terrain leaves ample sky above and bedrock space below for floating landscape controls
-            heights[i] = h.coerceIn(worldHeight * 0.24f, worldHeight * 0.78f)
+            // Clamp so terrain leaves ample sky above and clear ground above the slim bottom landscape toolbar
+            heights[i] = h.coerceIn(worldHeight * 0.24f, worldHeight * 0.72f)
         }
     }
 
@@ -98,8 +98,8 @@ class TerrainEngine(
                 val halfChord = sqrt(rSq - dxSq)
                 val craterBottomY = cy + halfChord
                 if (craterBottomY > heights[i]) {
-                    // Deepen the ground (stay above bottom landscape controls bedrock)
-                    heights[i] = min(worldHeight * 0.82f, max(heights[i], craterBottomY))
+                    // Deepen the ground while keeping tanks above the slim bottom landscape toolbar
+                    heights[i] = min(worldHeight * 0.76f, max(heights[i], craterBottomY))
                     affected = true
                 }
             }

@@ -128,7 +128,7 @@ fun LandscapeTacticalControlDeck(
 
     Surface(
         color = Color(0xCC090D16),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, Color(0x66475569)),
         modifier = modifier
             .fillMaxWidth()
@@ -138,328 +138,303 @@ fun LandscapeTacticalControlDeck(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .height(42.dp)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Left Cluster: Compact Drive Arrows + Fuel + Weapon Selector
-            Column(
-                modifier = Modifier.widthIn(min = 175.dp, max = 235.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            // Drive Arrows
+            val canMove = !isFiring && (isPracticeMode || activeTank.fuel > 0f)
+            CompactIconChip(
+                enabled = canMove,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onMove(-1)
+                },
+                modifier = Modifier.testTag("drive_left_button")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val canMove = !isFiring && (isPracticeMode || activeTank.fuel > 0f)
-                    CompactIconChip(
-                        enabled = canMove,
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onMove(-1)
-                        },
-                        modifier = Modifier.testTag("drive_left_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Move Left",
-                            tint = if (canMove) Color.White else Color(0xFF64748B),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Move Left",
+                    tint = if (canMove) Color.White else Color(0xFF64748B),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
 
-                    CompactIconChip(
-                        enabled = canMove,
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onMove(1)
-                        },
-                        modifier = Modifier.testTag("drive_right_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Move Right",
-                            tint = if (canMove) Color.White else Color(0xFF64748B),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+            CompactIconChip(
+                enabled = canMove,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onMove(1)
+                },
+                modifier = Modifier.testTag("drive_right_button")
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Move Right",
+                    tint = if (canMove) Color.White else Color(0xFF64748B),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
 
-                    // Compact Fuel gauge
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.LocalGasStation,
-                                contentDescription = "Fuel",
-                                tint = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = if (isPracticeMode) "∞" else "${activeTank.fuel.toInt()}%",
-                                fontSize = 9.sp,
-                                color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { if (isPracticeMode) 1f else (activeTank.fuel / 100f).coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp)),
-                            color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
-                            trackColor = Color(0xFF334155)
-                        )
-                    }
+            // Micro Fuel Gauge
+            Column(
+                modifier = Modifier.width(30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.LocalGasStation,
+                        contentDescription = "Fuel",
+                        tint = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                        modifier = Modifier.size(9.dp)
+                    )
+                    Text(
+                        text = if (isPracticeMode) "∞" else "${activeTank.fuel.toInt()}",
+                        fontSize = 8.sp,
+                        color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
                 }
+                Spacer(modifier = Modifier.height(2.dp))
+                LinearProgressIndicator(
+                    progress = { if (isPracticeMode) 1f else (activeTank.fuel / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                    trackColor = Color(0xFF334155)
+                )
+            }
 
-                // Weapon Selector Dropdown Pill
-                Box {
-                    val currentWeapon = activeTank.selectedWeapon
-                    val ammo = activeTank.inventory[currentWeapon] ?: 0
-                    val showInfinite = isPracticeMode || currentWeapon.isDefault
+            // Weapon Selector Dropdown Pill
+            Box(modifier = Modifier.widthIn(min = 96.dp, max = 132.dp)) {
+                val currentWeapon = activeTank.selectedWeapon
+                val ammo = activeTank.inventory[currentWeapon] ?: 0
+                val showInfinite = isPracticeMode || currentWeapon.isDefault
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xDD1E293B))
+                        .border(1.dp, Color(currentWeapon.color).copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+                        .clickable(enabled = !isFiring) { weaponMenuExpanded = true }
+                        .padding(horizontal = 6.dp)
+                        .testTag("weapon_selector_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xDD1E293B))
-                            .border(1.dp, Color(currentWeapon.color).copy(alpha = 0.85f), RoundedCornerShape(6.dp))
-                            .clickable(enabled = !isFiring) { weaponMenuExpanded = true }
-                            .padding(horizontal = 7.dp)
-                            .testTag("weapon_selector_button"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(currentWeapon.color))
-                            )
-                            Text(
-                                text = currentWeapon.displayName,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = if (showInfinite) "∞" else "x$ammo",
-                                color = Color(currentWeapon.color),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Select Weapon",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(currentWeapon.color))
+                        )
+                        Text(
+                            text = currentWeapon.displayName,
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
-                    DropdownMenu(
-                        expanded = weaponMenuExpanded,
-                        onDismissRequest = { weaponMenuExpanded = false },
-                        modifier = Modifier
-                            .background(Color(0xFF0F172A))
-                            .border(1.dp, Color(0xFF334155))
-                    ) {
-                        WeaponType.values().forEach { weapon ->
-                            val count = activeTank.inventory[weapon] ?: 0
-                            val isAvailable = isPracticeMode || weapon.isDefault || count > 0
-                            val infiniteAmmo = isPracticeMode || weapon.isDefault
+                    Text(
+                        text = if (showInfinite) "∞" else "x$ammo",
+                        color = Color(currentWeapon.color),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Select Weapon",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
 
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(weapon.color))
-                                        )
-                                        Column {
-                                            Text(
-                                                text = weapon.displayName,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isAvailable) Color.White else Color(0xFF64748B),
-                                                fontSize = 12.sp
-                                            )
-                                            Text(
-                                                text = "Dmg: ${weapon.baseDamage} • Rad: ${weapon.blastRadius.toInt()}",
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 9.sp
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
+                DropdownMenu(
+                    expanded = weaponMenuExpanded,
+                    onDismissRequest = { weaponMenuExpanded = false },
+                    modifier = Modifier
+                        .background(Color(0xFF0F172A))
+                        .border(1.dp, Color(0xFF334155))
+                ) {
+                    WeaponType.values().forEach { weapon ->
+                        val count = activeTank.inventory[weapon] ?: 0
+                        val isAvailable = isPracticeMode || weapon.isDefault || count > 0
+                        val infiniteAmmo = isPracticeMode || weapon.isDefault
+
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(weapon.color))
+                                    )
+                                    Column {
                                         Text(
-                                            text = if (infiniteAmmo) "∞" else "x$count",
+                                            text = weapon.displayName,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isAvailable) Color(weapon.color) else Color(0xFF64748B),
-                                            fontSize = 11.sp
+                                            color = if (isAvailable) Color.White else Color(0xFF64748B),
+                                            fontSize = 12.sp
+                                        )
+                                        Text(
+                                            text = "Dmg: ${weapon.baseDamage} • Rad: ${weapon.blastRadius.toInt()}",
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 9.sp
                                         )
                                     }
-                                },
-                                onClick = {
-                                    if (isAvailable) {
-                                        onSelectWeapon(weapon)
-                                        weaponMenuExpanded = false
-                                    }
-                                },
-                                enabled = isAvailable
-                            )
-                        }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = if (infiniteAmmo) "∞" else "x$count",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isAvailable) Color(weapon.color) else Color(0xFF64748B),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            },
+                            onClick = {
+                                if (isAvailable) {
+                                    onSelectWeapon(weapon)
+                                    weaponMenuExpanded = false
+                                }
+                            },
+                            enabled = isAvailable
+                        )
                     }
                 }
             }
 
-            // Center Cluster: Compact Ballistics (Angle & Power Sliders)
-            Column(
+            // Angle Slider (Inline)
+            Row(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = "ANG",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF94A3B8),
-                        modifier = Modifier.width(24.dp)
+                Text(
+                    text = "ANG",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF94A3B8)
+                )
+                StepButton(text = "-", onClick = { onAngleAdjust(-1f) }, enabled = !isFiring, compact = true)
+                Slider(
+                    value = activeTank.aimAngle,
+                    onValueChange = { onAngleChange(it) },
+                    valueRange = 0f..180f,
+                    enabled = !isFiring,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("angle_slider"),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(0xFF38BDF8),
+                        activeTrackColor = Color(0xFF38BDF8),
+                        inactiveTrackColor = Color(0xFF334155)
                     )
-                    StepButton(text = "-5", onClick = { onAngleAdjust(-5f) }, enabled = !isFiring, compact = true)
-                    StepButton(text = "-1", onClick = { onAngleAdjust(-1f) }, enabled = !isFiring, compact = true)
-
-                    Slider(
-                        value = activeTank.aimAngle,
-                        onValueChange = { onAngleChange(it) },
-                        valueRange = 0f..180f,
-                        enabled = !isFiring,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(22.dp)
-                            .testTag("angle_slider"),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFF38BDF8),
-                            activeTrackColor = Color(0xFF38BDF8),
-                            inactiveTrackColor = Color(0xFF334155)
-                        )
-                    )
-
-                    StepButton(text = "+1", onClick = { onAngleAdjust(1f) }, enabled = !isFiring, compact = true)
-                    StepButton(text = "+5", onClick = { onAngleAdjust(5f) }, enabled = !isFiring, compact = true)
-
-                    Text(
-                        text = "${activeTank.aimAngle.toInt()}°",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.width(28.dp)
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = "PWR",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF94A3B8),
-                        modifier = Modifier.width(24.dp)
-                    )
-                    StepButton(text = "-5", onClick = { onPowerAdjust(-5f) }, enabled = !isFiring, compact = true)
-                    StepButton(text = "-1", onClick = { onPowerAdjust(-1f) }, enabled = !isFiring, compact = true)
-
-                    Slider(
-                        value = activeTank.aimPower,
-                        onValueChange = { onPowerChange(it) },
-                        valueRange = 5f..100f,
-                        enabled = !isFiring,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(22.dp)
-                            .testTag("power_slider"),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFFF59E0B),
-                            activeTrackColor = Color(0xFFF59E0B),
-                            inactiveTrackColor = Color(0xFF334155)
-                        )
-                    )
-
-                    StepButton(text = "+1", onClick = { onPowerAdjust(1f) }, enabled = !isFiring, compact = true)
-                    StepButton(text = "+5", onClick = { onPowerAdjust(5f) }, enabled = !isFiring, compact = true)
-
-                    Text(
-                        text = "${activeTank.aimPower.toInt()}%",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.width(28.dp)
-                    )
-                }
+                )
+                StepButton(text = "+", onClick = { onAngleAdjust(1f) }, enabled = !isFiring, compact = true)
+                Text(
+                    text = "${activeTank.aimAngle.toInt()}°",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.width(26.dp),
+                    maxLines = 1
+                )
             }
 
-            // Right Cluster: Compact Glowing FIRE! Button
+            // Power Slider (Inline)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "PWR",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF94A3B8)
+                )
+                StepButton(text = "-", onClick = { onPowerAdjust(-1f) }, enabled = !isFiring, compact = true)
+                Slider(
+                    value = activeTank.aimPower,
+                    onValueChange = { onPowerChange(it) },
+                    valueRange = 5f..100f,
+                    enabled = !isFiring,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("power_slider"),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(0xFFF59E0B),
+                        activeTrackColor = Color(0xFFF59E0B),
+                        inactiveTrackColor = Color(0xFF334155)
+                    )
+                )
+                StepButton(text = "+", onClick = { onPowerAdjust(1f) }, enabled = !isFiring, compact = true)
+                Text(
+                    text = "${activeTank.aimPower.toInt()}%",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.width(28.dp),
+                    maxLines = 1
+                )
+            }
+
+            // Compact Glowing FIRE! Button
             val fireBrush = if (isFiring) {
                 androidx.compose.ui.graphics.SolidColor(Color(0xFF475569))
             } else {
                 Brush.verticalGradient(listOf(Color(0xFFEF4444), Color(0xFFB91C1C)))
             }
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(width = 74.dp, height = 46.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(width = 64.dp, height = 34.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(fireBrush)
                     .border(
                         1.5.dp,
                         if (isFiring) Color(0xFF64748B) else Color(0xFFFCA5A5),
-                        RoundedCornerShape(10.dp)
+                        RoundedCornerShape(8.dp)
                     )
                     .clickable(enabled = !isFiring) {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         onFire()
                     }
                     .testTag("fire_button"),
-                contentAlignment = Alignment.Center
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Whatshot,
-                        contentDescription = "Fire Cannon",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (isFiring) "FIRE..." else "FIRE!",
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.8.sp
-                    )
-                }
+                Icon(
+                    Icons.Default.Whatshot,
+                    contentDescription = "Fire Cannon",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = if (isFiring) "..." else "FIRE",
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp
+                )
             }
         }
     }
@@ -910,11 +885,10 @@ private fun CompactIconChip(
 ) {
     Box(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .size(width = 30.dp, height = 24.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .size(width = 32.dp, height = 32.dp)
+            .clip(RoundedCornerShape(7.dp))
             .background(Color(0xDD1E293B))
-            .border(1.dp, Color(0x88475569), RoundedCornerShape(6.dp))
+            .border(1.dp, Color(0x88475569), RoundedCornerShape(7.dp))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -931,18 +905,18 @@ private fun StepButton(
 ) {
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .size(width = if (compact) 25.dp else 28.dp, height = if (compact) 22.dp else 26.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .let { mod -> if (compact) mod else mod.minimumInteractiveComponentSize() }
+            .size(width = if (compact) 24.dp else 28.dp, height = if (compact) 32.dp else 26.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Color(0xDD1E293B))
-            .border(1.dp, Color(0x88475569), RoundedCornerShape(5.dp))
+            .border(1.dp, Color(0x88475569), RoundedCornerShape(6.dp))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = if (enabled) Color.White else Color(0xFF64748B),
-            fontSize = if (compact) 9.sp else 10.sp,
+            fontSize = if (compact) 14.sp else 10.sp,
             fontWeight = FontWeight.Bold
         )
     }

@@ -453,7 +453,7 @@ fun GameScreen(
                             .align(Alignment.BottomCenter)
                             .displayCutoutPadding()
                             .navigationBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(start = 6.dp, end = 6.dp, bottom = 2.dp)
                     )
                 }
             }

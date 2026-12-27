@@ -53,31 +53,31 @@ fun WindIndicator(
         Box(
             modifier = modifier
                 .testTag("wind_indicator")
-                .background(Color(0xCC0F172A), RoundedCornerShape(10.dp))
-                .border(1.dp, tagColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .background(Color(0x3D0F172A), RoundedCornerShape(7.dp))
+                .border(1.dp, tagColor.copy(alpha = 0.40f), RoundedCornerShape(7.dp))
+                .padding(horizontal = 7.dp, vertical = 2.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Air,
                     contentDescription = "Wind Gauge",
                     tint = tagColor,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(12.dp)
                 )
                 if (magnitude >= 0.5f) {
                     Icon(
                         imageVector = if (isEast) Icons.AutoMirrored.Filled.ArrowForward else Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = if (isEast) "Blowing East" else "Blowing West",
                         tint = tagColor,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
                 Text(
                     text = if (magnitude < 0.5f) "CALM" else "${String.format("%.1f", animatedMagnitude)} ${if (isEast) "E" else "W"}",
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )

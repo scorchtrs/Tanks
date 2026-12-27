@@ -166,90 +166,91 @@ fun GameScreen(
                         onSkip = { viewModel.skipReplay() },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(top = 54.dp)
+                            .padding(top = 36.dp)
                     )
                 }
 
-                // Floating Translucent Top HUD Bar
+                // Slim low-opacity floating Top HUD Bar
                 Surface(
-                    color = Color(0xCC090D16),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0x66475569)),
+                    color = Color(0x4D090D16),
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, Color(0x2EFFFFFF)),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .displayCutoutPadding()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(start = 6.dp, end = 6.dp, top = 2.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .height(30.dp)
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Left: Back + Mode/Round/Scores + Active Tank Pill
+                        // Left: Back + inline Mode/Round/Scores + Active Tank Pill
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            IconButton(
-                                onClick = { viewModel.returnToMenu() },
-                                modifier = Modifier.testTag("back_to_menu_button")
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { viewModel.returnToMenu() }
+                                    .testTag("back_to_menu_button"),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back to Menu",
-                                    tint = Color(0xFFCBD5E1),
-                                    modifier = Modifier.size(18.dp)
+                                    tint = Color(0xFFE2E8F0),
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
 
                             if (isPractice) {
-                                Column {
-                                    Text(
-                                        text = "PRACTICE",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color(0xFFF59E0B),
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Text(
-                                        text = "HITS $practiceHits/$practiceShots",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFEF08A),
-                                        modifier = Modifier.testTag("practice_stats_label")
-                                    )
-                                }
+                                Text(
+                                    text = "PRACTICE",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFFFBBF24),
+                                    letterSpacing = 0.6.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "$practiceHits/$practiceShots",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFEF08A),
+                                    modifier = Modifier.testTag("practice_stats_label"),
+                                    maxLines = 1
+                                )
                             } else {
-                                Column {
-                                    Text(
-                                        text = "R$currentRound/${settings.roundsCount}",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF38BDF8),
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "P1:${roundScores[0] ?: 0}",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF00E5FF)
-                                        )
-                                        Text(text = " ", fontSize = 9.sp)
-                                        Text(
-                                            text = "P2:${roundScores[1] ?: 0}",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFFF5252)
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = "R$currentRound/${settings.roundsCount}",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF7DD3FC),
+                                    letterSpacing = 0.5.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "P1:${roundScores[0] ?: 0}",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF00E5FF),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "P2:${roundScores[1] ?: 0}",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFF6B6B),
+                                    maxLines = 1
+                                )
 
                                 if (activeTank != null) {
                                     val turnLabel = when {
@@ -417,17 +418,21 @@ fun GameScreen(
                                 )
                             }
 
-                            IconButton(
-                                onClick = {
-                                    isMuted = !isMuted
-                                    viewModel.audio.isMuted = isMuted
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        isMuted = !isMuted
+                                        viewModel.audio.isMuted = isMuted
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
                                     contentDescription = if (isMuted) "Unmute" else "Mute",
-                                    tint = if (isMuted) Color(0xFF64748B) else Color(0xFF38BDF8),
-                                    modifier = Modifier.size(18.dp)
+                                    tint = if (isMuted) Color(0xFF94A3B8) else Color(0xFF7DD3FC),
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -452,7 +457,6 @@ fun GameScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .displayCutoutPadding()
-                            .navigationBarsPadding()
                             .padding(start = 6.dp, end = 6.dp, bottom = 2.dp)
                     )
                 }
@@ -792,28 +796,27 @@ private fun HudChip(
 ) {
     Row(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .height(28.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(accent.copy(alpha = if (enabled) 0.16f else 0.08f))
-            .border(1.dp, accent.copy(alpha = if (enabled) 0.85f else 0.4f), RoundedCornerShape(7.dp))
+            .height(22.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(accent.copy(alpha = if (enabled) 0.12f else 0.06f))
+            .border(1.dp, accent.copy(alpha = if (enabled) 0.55f else 0.25f), RoundedCornerShape(6.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (showSpinner) {
             CircularProgressIndicator(
-                modifier = Modifier.size(11.dp),
+                modifier = Modifier.size(10.dp),
                 color = accent,
-                strokeWidth = 1.8.dp
+                strokeWidth = 1.6.dp
             )
         } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = text,
                 tint = if (enabled) accent else Color(0xFF64748B),
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(11.dp)
             )
         }
         Text(

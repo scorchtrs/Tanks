@@ -11,13 +11,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.ui.GameScreen
 import com.example.ui.MainMenuScreen
@@ -39,11 +40,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    ScorchedTanksApp(
-                        viewModel = viewModel,
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color(0xFF020617)
+                ) {
+                    ScorchedTanksApp(viewModel = viewModel)
                 }
             }
         }
@@ -91,7 +92,7 @@ fun ScorchedTanksApp(
                     viewModel.startCorrespondenceSlot(slotNumber, matchId, p1Name, p2Name)
                 }
             },
-            modifier = modifier
+            modifier = modifier.safeDrawingPadding()
         )
     } else {
         BackHandler {
@@ -99,7 +100,7 @@ fun ScorchedTanksApp(
         }
         GameScreen(
             viewModel = viewModel,
-            modifier = modifier
+            modifier = modifier.fillMaxSize()
         )
     }
 }

@@ -46,12 +46,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.model.PowerUpType
 import com.example.model.Tank
 import com.example.model.WeaponType
 
@@ -68,6 +72,7 @@ fun TacticalControlDeck(
     onFire: () -> Unit,
     onOpenShop: () -> Unit,
     isLandscape: Boolean = false,
+    isPracticeMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (isLandscape) {
@@ -82,6 +87,7 @@ fun TacticalControlDeck(
             onSelectWeapon = onSelectWeapon,
             onFire = onFire,
             onOpenShop = onOpenShop,
+            isPracticeMode = isPracticeMode,
             modifier = modifier
         )
     } else {
@@ -96,6 +102,7 @@ fun TacticalControlDeck(
             onSelectWeapon = onSelectWeapon,
             onFire = onFire,
             onOpenShop = onOpenShop,
+            isPracticeMode = isPracticeMode,
             modifier = modifier
         )
     }
@@ -113,136 +120,155 @@ fun LandscapeTacticalControlDeck(
     onSelectWeapon: (WeaponType) -> Unit,
     onFire: () -> Unit,
     onOpenShop: () -> Unit,
+    isPracticeMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     var weaponMenuExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        color = Color(0xF20F172A),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+        color = Color(0xCC090D16),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color(0x66475569)),
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (isFiring) 0.30f else 1f }
             .testTag("tactical_control_deck")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Left Column: Mobility & Weapon Selector
+            // Left Cluster: Compact Drive Arrows + Fuel + Weapon Selector
             Column(
-                modifier = Modifier.widthIn(min = 210.dp, max = 270.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.widthIn(min = 175.dp, max = 235.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Drive Left / Drive Right + Fuel Gauge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Button(
+                    val canMove = !isFiring && (isPracticeMode || activeTank.fuel > 0f)
+                    CompactIconChip(
+                        enabled = canMove,
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onMove(-1)
                         },
-                        enabled = !isFiring && activeTank.fuel > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("drive_left_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Move Left", tint = Color.White, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("DRIVE", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Move Left",
+                            tint = if (canMove) Color.White else Color(0xFF64748B),
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
 
-                    Button(
+                    CompactIconChip(
+                        enabled = canMove,
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onMove(1)
                         },
-                        enabled = !isFiring && activeTank.fuel > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("drive_right_button")
                     ) {
-                        Text("DRIVE", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Move Right", tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Move Right",
+                            tint = if (canMove) Color.White else Color(0xFF64748B),
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
 
-                    // Fuel gauge
+                    // Compact Fuel gauge
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LocalGasStation, contentDescription = "Fuel", tint = Color(0xFF38BDF8), modifier = Modifier.size(11.dp))
+                            Icon(
+                                Icons.Default.LocalGasStation,
+                                contentDescription = "Fuel",
+                                tint = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                                modifier = Modifier.size(10.dp)
+                            )
                             Spacer(modifier = Modifier.width(2.dp))
-                            Text("${activeTank.fuel.toInt()}%", fontSize = 9.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isPracticeMode) "∞" else "${activeTank.fuel.toInt()}%",
+                                fontSize = 9.sp,
+                                color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
                         LinearProgressIndicator(
-                            progress = { activeTank.fuel / 100f },
+                            progress = { if (isPracticeMode) 1f else (activeTank.fuel / 100f).coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = Color(0xFF38BDF8),
+                            color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
                             trackColor = Color(0xFF334155)
                         )
                     }
                 }
 
-                // Weapon Selector Dropdown Button
+                // Weapon Selector Dropdown Pill
                 Box {
                     val currentWeapon = activeTank.selectedWeapon
                     val ammo = activeTank.inventory[currentWeapon] ?: 0
+                    val showInfinite = isPracticeMode || currentWeapon.isDefault
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF1E293B), RoundedCornerShape(8.dp))
-                            .border(1.dp, Color(currentWeapon.color), RoundedCornerShape(8.dp))
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xDD1E293B))
+                            .border(1.dp, Color(currentWeapon.color).copy(alpha = 0.85f), RoundedCornerShape(6.dp))
                             .clickable(enabled = !isFiring) { weaponMenuExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 7.dp)
                             .testTag("weapon_selector_button"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(9.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
                                     .background(Color(currentWeapon.color))
                             )
                             Text(
                                 text = currentWeapon.displayName,
                                 color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = if (currentWeapon.isDefault) "∞" else "x$ammo",
+                                text = if (showInfinite) "∞" else "x$ammo",
                                 color = Color(currentWeapon.color),
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Icon(
                                 Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Select Weapon",
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -256,7 +282,8 @@ fun LandscapeTacticalControlDeck(
                     ) {
                         WeaponType.values().forEach { weapon ->
                             val count = activeTank.inventory[weapon] ?: 0
-                            val isAvailable = weapon.isDefault || count > 0
+                            val isAvailable = isPracticeMode || weapon.isDefault || count > 0
+                            val infiniteAmmo = isPracticeMode || weapon.isDefault
 
                             DropdownMenuItem(
                                 text = {
@@ -285,9 +312,9 @@ fun LandscapeTacticalControlDeck(
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(
-                                            text = if (weapon.isDefault) "∞" else "x$count",
+                                            text = if (infiniteAmmo) "∞" else "x$count",
                                             fontWeight = FontWeight.Bold,
-                                            color = if (count > 0 || weapon.isDefault) Color(weapon.color) else Color(0xFF64748B),
+                                            color = if (isAvailable) Color(weapon.color) else Color(0xFF64748B),
                                             fontSize = 11.sp
                                         )
                                     }
@@ -305,25 +332,24 @@ fun LandscapeTacticalControlDeck(
                 }
             }
 
-            // Center Column: Ballistics (Angle & Power Sliders)
+            // Center Cluster: Compact Ballistics (Angle & Power Sliders)
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                // Angle row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = "ANG",
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF94A3B8),
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.width(24.dp)
                     )
-                    StepButton(text = "-5", onClick = { onAngleAdjust(-5f) }, enabled = !isFiring)
-                    StepButton(text = "-1", onClick = { onAngleAdjust(-1f) }, enabled = !isFiring)
+                    StepButton(text = "-5", onClick = { onAngleAdjust(-5f) }, enabled = !isFiring, compact = true)
+                    StepButton(text = "-1", onClick = { onAngleAdjust(-1f) }, enabled = !isFiring, compact = true)
 
                     Slider(
                         value = activeTank.aimAngle,
@@ -332,7 +358,7 @@ fun LandscapeTacticalControlDeck(
                         enabled = !isFiring,
                         modifier = Modifier
                             .weight(1f)
-                            .height(20.dp)
+                            .height(22.dp)
                             .testTag("angle_slider"),
                         colors = SliderDefaults.colors(
                             thumbColor = Color(0xFF38BDF8),
@@ -341,32 +367,31 @@ fun LandscapeTacticalControlDeck(
                         )
                     )
 
-                    StepButton(text = "+1", onClick = { onAngleAdjust(1f) }, enabled = !isFiring)
-                    StepButton(text = "+5", onClick = { onAngleAdjust(5f) }, enabled = !isFiring)
+                    StepButton(text = "+1", onClick = { onAngleAdjust(1f) }, enabled = !isFiring, compact = true)
+                    StepButton(text = "+5", onClick = { onAngleAdjust(5f) }, enabled = !isFiring, compact = true)
 
                     Text(
                         text = "${activeTank.aimAngle.toInt()}°",
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        modifier = Modifier.width(32.dp)
+                        modifier = Modifier.width(28.dp)
                     )
                 }
 
-                // Power row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = "PWR",
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF94A3B8),
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.width(24.dp)
                     )
-                    StepButton(text = "-5", onClick = { onPowerAdjust(-5f) }, enabled = !isFiring)
-                    StepButton(text = "-1", onClick = { onPowerAdjust(-1f) }, enabled = !isFiring)
+                    StepButton(text = "-5", onClick = { onPowerAdjust(-5f) }, enabled = !isFiring, compact = true)
+                    StepButton(text = "-1", onClick = { onPowerAdjust(-1f) }, enabled = !isFiring, compact = true)
 
                     Slider(
                         value = activeTank.aimPower,
@@ -375,7 +400,7 @@ fun LandscapeTacticalControlDeck(
                         enabled = !isFiring,
                         modifier = Modifier
                             .weight(1f)
-                            .height(20.dp)
+                            .height(22.dp)
                             .testTag("power_slider"),
                         colors = SliderDefaults.colors(
                             thumbColor = Color(0xFFF59E0B),
@@ -384,20 +409,20 @@ fun LandscapeTacticalControlDeck(
                         )
                     )
 
-                    StepButton(text = "+1", onClick = { onPowerAdjust(1f) }, enabled = !isFiring)
-                    StepButton(text = "+5", onClick = { onPowerAdjust(5f) }, enabled = !isFiring)
+                    StepButton(text = "+1", onClick = { onPowerAdjust(1f) }, enabled = !isFiring, compact = true)
+                    StepButton(text = "+5", onClick = { onPowerAdjust(5f) }, enabled = !isFiring, compact = true)
 
                     Text(
                         text = "${activeTank.aimPower.toInt()}%",
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        modifier = Modifier.width(32.dp)
+                        modifier = Modifier.width(28.dp)
                     )
                 }
             }
 
-            // Right Column: Big Glowing FIRE! Button
+            // Right Cluster: Compact Glowing FIRE! Button
             val fireBrush = if (isFiring) {
                 androidx.compose.ui.graphics.SolidColor(Color(0xFF475569))
             } else {
@@ -405,13 +430,13 @@ fun LandscapeTacticalControlDeck(
             }
             Box(
                 modifier = Modifier
-                    .size(width = 80.dp, height = 58.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(width = 74.dp, height = 46.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(fireBrush)
                     .border(
-                        2.dp,
+                        1.5.dp,
                         if (isFiring) Color(0xFF64748B) else Color(0xFFFCA5A5),
-                        RoundedCornerShape(12.dp)
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable(enabled = !isFiring) {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -425,14 +450,14 @@ fun LandscapeTacticalControlDeck(
                         Icons.Default.Whatshot,
                         contentDescription = "Fire Cannon",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (isFiring) "FIRING" else "FIRE!",
+                        text = if (isFiring) "FIRE..." else "FIRE!",
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.sp
+                        fontSize = 11.sp,
+                        letterSpacing = 0.8.sp
                     )
                 }
             }
@@ -452,6 +477,7 @@ fun PortraitTacticalControlDeck(
     onSelectWeapon: (WeaponType) -> Unit,
     onFire: () -> Unit,
     onOpenShop: () -> Unit,
+    isPracticeMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -574,10 +600,10 @@ fun PortraitTacticalControlDeck(
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onMove(-1)
                         },
-                        enabled = !isFiring && activeTank.fuel > 0,
+                        enabled = !isFiring && (isPracticeMode || activeTank.fuel > 0),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("drive_left_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Move Left", tint = Color.White, modifier = Modifier.size(16.dp))
@@ -590,10 +616,10 @@ fun PortraitTacticalControlDeck(
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onMove(1)
                         },
-                        enabled = !isFiring && activeTank.fuel > 0,
+                        enabled = !isFiring && (isPracticeMode || activeTank.fuel > 0),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("drive_right_button")
                     ) {
                         Text("DRIVE", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
@@ -604,17 +630,27 @@ fun PortraitTacticalControlDeck(
                     // Fuel gauge
                     Column(modifier = Modifier.width(60.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LocalGasStation, contentDescription = "Fuel", tint = Color(0xFF38BDF8), modifier = Modifier.size(12.dp))
+                            Icon(
+                                Icons.Default.LocalGasStation,
+                                contentDescription = "Fuel",
+                                tint = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                                modifier = Modifier.size(12.dp)
+                            )
                             Spacer(modifier = Modifier.width(2.dp))
-                            Text("${activeTank.fuel.toInt()}%", fontSize = 9.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isPracticeMode) "∞" else "${activeTank.fuel.toInt()}%",
+                                fontSize = 9.sp,
+                                color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         LinearProgressIndicator(
-                            progress = { activeTank.fuel / 100f },
+                            progress = { if (isPracticeMode) 1f else (activeTank.fuel / 100f).coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = Color(0xFF38BDF8),
+                            color = if (isPracticeMode) Color(0xFFF59E0B) else Color(0xFF38BDF8),
                             trackColor = Color(0xFF334155)
                         )
                     }
@@ -649,7 +685,7 @@ fun PortraitTacticalControlDeck(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (currentWeapon.isDefault) "Infinite" else "$ammo in stock",
+                                text = if (isPracticeMode || currentWeapon.isDefault) "Infinite" else "$ammo in stock",
                                 color = Color(0xFF94A3B8),
                                 fontSize = 10.sp
                             )
@@ -671,7 +707,8 @@ fun PortraitTacticalControlDeck(
                     ) {
                         WeaponType.values().forEach { weapon ->
                             val count = activeTank.inventory[weapon] ?: 0
-                            val isAvailable = weapon.isDefault || count > 0
+                            val isAvailable = isPracticeMode || weapon.isDefault || count > 0
+                            val infiniteAmmo = isPracticeMode || weapon.isDefault
 
                             DropdownMenuItem(
                                 text = {
@@ -700,9 +737,9 @@ fun PortraitTacticalControlDeck(
                                         }
                                         Spacer(modifier = Modifier.weight(1f))
                                         Text(
-                                            text = if (weapon.isDefault) "∞" else "x$count",
+                                            text = if (infiniteAmmo) "∞" else "x$count",
                                             fontWeight = FontWeight.Bold,
-                                            color = if (count > 0 || weapon.isDefault) Color(weapon.color) else Color(0xFF64748B),
+                                            color = if (isAvailable) Color(weapon.color) else Color(0xFF64748B),
                                             fontSize = 12.sp
                                         )
                                     }
@@ -865,24 +902,47 @@ fun PortraitTacticalControlDeck(
 }
 
 @Composable
+private fun CompactIconChip(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(width = 30.dp, height = 24.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xDD1E293B))
+            .border(1.dp, Color(0x88475569), RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun StepButton(
     text: String,
     onClick: () -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    compact: Boolean = false
 ) {
     Box(
         modifier = Modifier
-            .size(width = 28.dp, height = 26.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF1E293B))
-            .border(1.dp, Color(0xFF475569), RoundedCornerShape(6.dp))
+            .minimumInteractiveComponentSize()
+            .size(width = if (compact) 25.dp else 28.dp, height = if (compact) 22.dp else 26.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color(0xDD1E293B))
+            .border(1.dp, Color(0x88475569), RoundedCornerShape(5.dp))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = if (enabled) Color.White else Color(0xFF64748B),
-            fontSize = 10.sp,
+            fontSize = if (compact) 9.sp else 10.sp,
             fontWeight = FontWeight.Bold
         )
     }

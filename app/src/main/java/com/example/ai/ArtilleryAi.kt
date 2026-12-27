@@ -40,20 +40,23 @@ class ArtilleryAi(
         val dist = abs(dx)
         val dy = targetTank.y - aiTank.y // positive means target is lower down
 
+        val weapon = selectWeapon(aiTank, targetTank, difficulty)
+
         val baseSpeedNeeded = sqrt(dist * ballistics.gravity * 0.95f)
-        val calculatedPower = (baseSpeedNeeded / 6.2f).coerceIn(20f, 95f)
+        val effectiveSpeedFactor = ballistics.normalSpeedFactor * weapon.speedMultiplier
+        val calculatedPower = (baseSpeedNeeded / effectiveSpeedFactor).coerceIn(20f, 95f)
         bestPower = calculatedPower
 
         // Wind compensation:
         // Positive wind blows rightward (+X)
         // If firing right and wind is positive (tailwind), reduce power or lower angle
         // If firing right and wind is negative (headwind), increase power or steepen angle
-        val windOffset = if (isTargetToRight) -windSpeed * 0.18f else windSpeed * 0.18f
+        val windOffset = if (isTargetToRight) -windSpeed * 0.14f else windSpeed * 0.14f
         bestPower = (bestPower + windOffset).coerceIn(15f, 100f)
 
         // Elevation compensation: if target is higher (dy < 0), add angle/power
         if (dy < -30f) {
-            bestPower = (bestPower + 8f).coerceAtMost(100f)
+            bestPower = (bestPower + 7f).coerceAtMost(100f)
         }
 
         // Apply difficulty error perturbation
@@ -64,7 +67,7 @@ class ArtilleryAi(
         var finalAngle = (bestAngle + angleError).coerceIn(10f, 170f)
         var finalPower = (bestPower + powerError).coerceIn(10f, 100f)
 
-        // For CYBORG difficulty, do a 5-step numerical trajectory search to fine-tune!
+        // For CYBORG difficulty, do a numerical trajectory search to fine-tune
         if (difficulty == AiDifficulty.CYBORG) {
             var minMissDist = Float.MAX_VALUE
             var tunedAngle = finalAngle
@@ -80,7 +83,8 @@ class ArtilleryAi(
                         windSpeed = windSpeed,
                         isHyper = aiTank.hasSuperPropulsion,
                         terrain = terrain,
-                        maxSteps = 60
+                        maxSteps = 90,
+                        weaponSpeedMultiplier = weapon.speedMultiplier
                     )
                     if (traj.isNotEmpty()) {
                         val last = traj.last()
@@ -96,9 +100,6 @@ class ArtilleryAi(
             finalAngle = tunedAngle
             finalPower = tunedPower
         }
-
-        // Pick weapon
-        val weapon = selectWeapon(aiTank, targetTank, difficulty)
 
         // Decide if AI should reposition slightly if in a deep hole or has fuel
         val shouldMove = if (aiTank.fuel > 30f && rand.nextFloat() < 0.35f) {

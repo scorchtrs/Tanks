@@ -129,6 +129,83 @@ fun TurnIndicator(
                 modifier = modifier
             )
         }
+        MatchMode.PRACTICE -> {
+            PracticeTurnIndicator(
+                activeTank = activeTank,
+                isFiring = isFiring,
+                pulseAlpha = pulseAlpha,
+                isLandscape = isLandscape,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun PracticeTurnIndicator(
+    activeTank: Tank,
+    isFiring: Boolean,
+    pulseAlpha: Float,
+    isLandscape: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val accent = Color(0xFFF59E0B)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("turn_indicator")
+            .background(Color(0xEE0F172A))
+            .border(1.dp, accent.copy(alpha = pulseAlpha * 0.8f))
+            .padding(horizontal = if (isLandscape) 12.dp else 14.dp, vertical = if (isLandscape) 4.dp else 6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (isLandscape) 26.dp else 30.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.2f))
+                        .border(1.dp, accent, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Adjust,
+                        contentDescription = "Practice Range",
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "PRACTICE RANGE • UNLIMITED AMMO & FUEL",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        color = accent,
+                        letterSpacing = 0.8.sp
+                    )
+                    if (!isLandscape) {
+                        Text(
+                            text = if (isFiring) "Tracking trajectory..." else "Drag anywhere or use sliders • Ghost arc compares your last shot",
+                            fontSize = 10.sp,
+                            color = Color(0xFFCBD5E1)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = activeTank.selectedWeapon.displayName.uppercase(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(activeTank.selectedWeapon.color)
+            )
+        }
     }
 }
 

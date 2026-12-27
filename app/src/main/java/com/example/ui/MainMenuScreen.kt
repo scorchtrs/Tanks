@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.correspondence.CorrespondenceSlotsManager
+import com.example.correspondence.DiscordWebhookManager
 import com.example.model.AiDifficulty
 import com.example.model.GameSettings
 import com.example.model.MatchMode
@@ -76,11 +79,14 @@ fun MainMenuScreen(
     var selectedDifficulty by remember { mutableStateOf(currentSettings.aiDifficulty) }
     var selectedRounds by remember { mutableStateOf(currentSettings.roundsCount) }
     var selectedWind by remember { mutableStateOf(currentSettings.windMode) }
+    var selectedPracticeTerrain by remember { mutableStateOf(currentSettings.practiceTerrainIndex) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showMariaDbSettings by remember { mutableStateOf(false) }
+    var showDiscordSettings by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var discordEnabled by remember { mutableStateOf(DiscordWebhookManager.loadConfig(context).enabled) }
 
     // Automatically get current game state of each game from remote database when correspondence play is active/selected
     LaunchedEffect(selectedMode) {
@@ -177,10 +183,26 @@ fun MainMenuScreen(
                                     subtitle = "Async duel via turn share code",
                                     icon = Icons.Default.Email,
                                     isSelected = selectedMode == MatchMode.CORRESPONDENCE,
-                                    onClick = { 
+                                    onClick = {
                                         selectedMode = MatchMode.CORRESPONDENCE
                                         scope.launch { CorrespondenceSlotsManager.refreshAllSlots(context) }
                                     }
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                ModeOptionRow(
+                                    title = "Practice Mode",
+                                    subtitle = "Unlimited weapons, live arc & target dummy",
+                                    icon = Icons.Default.TrackChanges,
+                                    isSelected = selectedMode == MatchMode.PRACTICE,
+                                    onClick = {
+                                        if (selectedMode != MatchMode.PRACTICE) {
+                                            selectedWind = WindMode.CALM
+                                        }
+                                        selectedMode = MatchMode.PRACTICE
+                                    },
+                                    modifier = Modifier.testTag("mode_practice_row")
                                 )
                             }
                         }
@@ -200,6 +222,28 @@ fun MainMenuScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "LOAD CORRESPONDENCE TURN",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedButton(
+                            onClick = { showDiscordSettings = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .testTag("discord_webhook_button"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (discordEnabled) Color(0xFF818CF8) else Color(0xFF94A3B8)
+                            )
+                        ) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (discordEnabled) "DISCORD ALERTS: ON" else "DISCORD WEBHOOK SETUP",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
                             )
@@ -330,37 +374,79 @@ fun MainMenuScreen(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    if (selectedMode == MatchMode.PRACTICE) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = "TERRAIN STYLE",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFF59E0B),
+                                            letterSpacing = 1.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            listOf(
+                                                -1 to "Random",
+                                                0 to "Hills",
+                                                1 to "Peaks",
+                                                2 to "Canyon",
+                                                3 to "Plateau"
+                                            ).forEach { (idx, label) ->
+                                                val isSel = selectedPracticeTerrain == idx
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(if (isSel) Color(0xFFD97706) else Color(0xFF1E293B))
+                                                        .clickable { selectedPracticeTerrain = idx }
+                                                        .padding(vertical = 6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isSel) Color.White else Color(0xFF94A3B8)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.height(10.dp))
 
-                                    Text(
-                                        text = "MATCH ROUNDS",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF38BDF8),
-                                        letterSpacing = 1.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        listOf(1, 3, 5, 10).forEach { rnd ->
-                                            val isSel = selectedRounds == rnd
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (isSel) Color(0xFF0284C7) else Color(0xFF1E293B))
-                                                    .clickable { selectedRounds = rnd }
-                                                    .padding(vertical = 6.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = "$rnd",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSel) Color.White else Color(0xFF94A3B8)
-                                                )
+                                        Text(
+                                            text = "MATCH ROUNDS",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF38BDF8),
+                                            letterSpacing = 1.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(1, 3, 5, 10).forEach { rnd ->
+                                                val isSel = selectedRounds == rnd
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(if (isSel) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                                        .clickable { selectedRounds = rnd }
+                                                        .padding(vertical = 6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "$rnd",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isSel) Color.White else Color(0xFF94A3B8)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -369,14 +455,15 @@ fun MainMenuScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Start Battle Button
+                            // Start Battle / Practice Button
                             Button(
                                 onClick = {
                                     val newSettings = GameSettings(
                                         roundsCount = selectedRounds,
                                         matchMode = selectedMode,
                                         aiDifficulty = selectedDifficulty,
-                                        windMode = selectedWind
+                                        windMode = selectedWind,
+                                        practiceTerrainIndex = selectedPracticeTerrain
                                     )
                                     onStartGame(newSettings)
                                 },
@@ -386,13 +473,17 @@ fun MainMenuScreen(
                                     .testTag("start_battle_button"),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF22C55E)
+                                    containerColor = if (selectedMode == MatchMode.PRACTICE) Color(0xFFF59E0B) else Color(0xFF22C55E)
                                 )
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(
+                                    if (selectedMode == MatchMode.PRACTICE) Icons.Default.TrackChanges else Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp)
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "START BATTLE",
+                                    text = if (selectedMode == MatchMode.PRACTICE) "START PRACTICE" else "START BATTLE",
                                     fontWeight = FontWeight.Black,
                                     fontSize = 14.sp,
                                     letterSpacing = 1.sp
@@ -478,10 +569,26 @@ fun MainMenuScreen(
                                 subtitle = "Async duel via turn share code / messages",
                                 icon = Icons.Default.Email,
                                 isSelected = selectedMode == MatchMode.CORRESPONDENCE,
-                                onClick = { 
+                                onClick = {
                                     selectedMode = MatchMode.CORRESPONDENCE
                                     scope.launch { CorrespondenceSlotsManager.refreshAllSlots(context) }
                                 }
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            ModeOptionRow(
+                                title = "Practice Mode",
+                                subtitle = "Unlimited weapons, live arc & target dummy",
+                                icon = Icons.Default.TrackChanges,
+                                isSelected = selectedMode == MatchMode.PRACTICE,
+                                onClick = {
+                                    if (selectedMode != MatchMode.PRACTICE) {
+                                        selectedWind = WindMode.CALM
+                                    }
+                                    selectedMode = MatchMode.PRACTICE
+                                },
+                                modifier = Modifier.testTag("mode_practice_row")
                             )
                         }
                     }
@@ -584,37 +691,79 @@ fun MainMenuScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            if (selectedMode == MatchMode.PRACTICE) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = "TERRAIN STYLE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF59E0B),
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    listOf(
+                                        -1 to "Random",
+                                        0 to "Hills",
+                                        1 to "Peaks",
+                                        2 to "Canyon",
+                                        3 to "Plateau"
+                                    ).forEach { (idx, label) ->
+                                        val isSel = selectedPracticeTerrain == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSel) Color(0xFFD97706) else Color(0xFF1E293B))
+                                                .clickable { selectedPracticeTerrain = idx }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSel) Color.White else Color(0xFF94A3B8)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.height(14.dp))
 
-                            Text(
-                                text = "MATCH ROUNDS",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8),
-                                letterSpacing = 1.sp
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(1, 3, 5, 10).forEach { rnd ->
-                                    val isSel = selectedRounds == rnd
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSel) Color(0xFF0284C7) else Color(0xFF1E293B))
-                                            .clickable { selectedRounds = rnd }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "$rnd ${if (rnd == 1) "Round" else "Rounds"}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSel) Color.White else Color(0xFF94A3B8)
-                                        )
+                                Text(
+                                    text = "MATCH ROUNDS",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF38BDF8),
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(1, 3, 5, 10).forEach { rnd ->
+                                        val isSel = selectedRounds == rnd
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSel) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                                .clickable { selectedRounds = rnd }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$rnd ${if (rnd == 1) "Round" else "Rounds"}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSel) Color.White else Color(0xFF94A3B8)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -623,14 +772,15 @@ fun MainMenuScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Primary Start Battle Button
+                    // Primary Start Battle / Practice Button
                     Button(
                         onClick = {
                             val newSettings = GameSettings(
                                 roundsCount = selectedRounds,
                                 matchMode = selectedMode,
                                 aiDifficulty = selectedDifficulty,
-                                windMode = selectedWind
+                                windMode = selectedWind,
+                                practiceTerrainIndex = selectedPracticeTerrain
                             )
                             onStartGame(newSettings)
                         },
@@ -640,13 +790,17 @@ fun MainMenuScreen(
                             .testTag("start_battle_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF22C55E)
+                            containerColor = if (selectedMode == MatchMode.PRACTICE) Color(0xFFF59E0B) else Color(0xFF22C55E)
                         )
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Icon(
+                            if (selectedMode == MatchMode.PRACTICE) Icons.Default.TrackChanges else Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "START BATTLE",
+                            text = if (selectedMode == MatchMode.PRACTICE) "START PRACTICE" else "START BATTLE",
                             fontWeight = FontWeight.Black,
                             fontSize = 15.sp,
                             letterSpacing = 1.sp
@@ -717,6 +871,28 @@ fun MainMenuScreen(
                             fontSize = 11.sp
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = { showDiscordSettings = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("discord_webhook_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (discordEnabled) Color(0xFF818CF8) else Color(0xFF94A3B8)
+                        )
+                    ) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (discordEnabled) "DISCORD ALERTS: ON" else "DISCORD WEBHOOK SETUP",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
 
@@ -732,6 +908,13 @@ fun MainMenuScreen(
                     onDismiss = { showMariaDbSettings = false }
                 )
             }
+
+            if (showDiscordSettings) {
+                DiscordSettingsDialog(
+                    onDismiss = { showDiscordSettings = false },
+                    onSaved = { cfg -> discordEnabled = cfg.enabled }
+                )
+            }
         }
     }
 }
@@ -742,10 +925,11 @@ private fun ModeOptionRow(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(if (isSelected) Color(0xFF1E293B) else Color(0xFF0F172A))

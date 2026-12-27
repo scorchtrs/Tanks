@@ -41,7 +41,7 @@ enum class WeaponType(
         cost = 240,
         baseDamage = 70,
         blastRadius = 65f,
-        speedMultiplier = 0.9f,
+        speedMultiplier = 0.95f,
         burstCount = 1,
         color = 0xFFFF5722 // Red-Orange
     ),
@@ -51,7 +51,7 @@ enum class WeaponType(
         cost = 450,
         baseDamage = 95,
         blastRadius = 90f,
-        speedMultiplier = 0.8f,
+        speedMultiplier = 0.90f,
         burstCount = 1,
         color = 0xFFFF1744 // Bright Red
     ),
@@ -71,7 +71,7 @@ enum class WeaponType(
         cost = 650,
         baseDamage = 45, // x6
         blastRadius = 48f,
-        speedMultiplier = 0.88f,
+        speedMultiplier = 0.92f,
         burstCount = 1,
         color = 0xFFD500F9 // Magenta/Skull Purple
     ),
@@ -81,7 +81,7 @@ enum class WeaponType(
         cost = 180,
         baseDamage = 45,
         blastRadius = 40f,
-        speedMultiplier = 1.15f,
+        speedMultiplier = 1.06f,
         burstCount = 1,
         color = 0xFF76FF03 // Lime
     ),
@@ -288,7 +288,8 @@ enum class AiDifficulty(val displayName: String, val errorDegrees: Float, val er
 enum class MatchMode(val displayName: String) {
     VS_AI("Player vs AI"),
     PASS_AND_PLAY("Pass & Play (2P)"),
-    CORRESPONDENCE("Correspondence (Share Turn)")
+    CORRESPONDENCE("Correspondence (Share Turn)"),
+    PRACTICE("Practice Mode")
 }
 
 enum class WindMode(val displayName: String, val maxSpeed: Float) {
@@ -302,5 +303,6 @@ data class GameSettings(
     val roundsCount: Int = 3,
     val matchMode: MatchMode = MatchMode.VS_AI,
     val aiDifficulty: AiDifficulty = AiDifficulty.GUNNER,
-    val windMode: WindMode = WindMode.DYNAMIC
+    val windMode: WindMode = WindMode.DYNAMIC,
+    val practiceTerrainIndex: Int = -1 // -1 = random, 0..3 = specific TerrainStyle ordinal
 )

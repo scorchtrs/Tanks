@@ -11,11 +11,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class BallisticsEngine(
-    val gravity: Float = 260f
+    val gravity: Float = DEFAULT_GRAVITY,
+    val normalSpeedFactor: Float = NORMAL_SPEED_FACTOR,
+    val hyperSpeedFactor: Float = HYPER_SPEED_FACTOR,
+    val windAccelFactor: Float = WIND_ACCEL_FACTOR
 ) {
+    companion object {
+        const val DEFAULT_GRAVITY = 300f
+        const val NORMAL_SPEED_FACTOR = 5.45f
+        const val HYPER_SPEED_FACTOR = 6.0f
+        const val WIND_ACCEL_FACTOR = 1.0f
+    }
+
     /**
      * Advances a projectile by dt seconds.
-     * Returns true if projectile is still active, false if it has detonated or left the world.
+     * Returns updated projectile if still active, null if it has detonated or left the world.
      */
     fun stepProjectile(
         proj: Projectile,
@@ -26,14 +36,14 @@ class BallisticsEngine(
         onSplitMirv: (Projectile) -> Unit
     ): Projectile? {
         val windFactor = if (proj.isHyperVelocity) 0.5f else 1.0f
-        val currentVx = proj.vx + (windSpeed * 1.8f * windFactor) * dt
+        val currentVx = proj.vx + (windSpeed * windAccelFactor * windFactor) * dt
         val currentVy = proj.vy + gravity * dt
 
         val nextX = proj.x + currentVx * dt
         val nextY = proj.y + currentVy * dt
 
         // Out of horizontal bounds or dropped below bottom
-        if (nextX < -50f || nextX > terrain.worldWidth + 50f || nextY > terrain.worldHeight + 80f) {
+        if (nextX < -120f || nextX > terrain.worldWidth + 120f || nextY > terrain.worldHeight + 80f) {
             return null
         }
 
@@ -145,12 +155,13 @@ class BallisticsEngine(
         windSpeed: Float,
         isHyper: Boolean,
         terrain: TerrainEngine,
-        maxSteps: Int = 80,
-        stepDt: Float = 0.045f
+        maxSteps: Int = 110,
+        stepDt: Float = 0.045f,
+        weaponSpeedMultiplier: Float = 1.0f
     ): List<Offset> {
         val points = mutableListOf<Offset>()
         val rad = angleDeg * (PI.toFloat() / 180f)
-        val speedMult = if (isHyper) 9.8f else 6.2f
+        val speedMult = (if (isHyper) hyperSpeedFactor else normalSpeedFactor) * weaponSpeedMultiplier
         val velocity = power * speedMult
         var px = startX
         var py = startY
@@ -162,19 +173,21 @@ class BallisticsEngine(
         points.add(Offset(px, py))
 
         for (step in 0 until maxSteps) {
-            pvx += (windSpeed * 1.8f * windFactor) * stepDt
+            pvx += (windSpeed * windAccelFactor * windFactor) * stepDt
             pvy += gravity * stepDt
             px += pvx * stepDt
             py += pvy * stepDt
 
-            if (px < 0f || px > terrain.worldWidth || py > terrain.worldHeight) {
+            if (px < -120f || px > terrain.worldWidth + 120f || py > terrain.worldHeight) {
                 break
             }
 
-            val ground = terrain.getHeightAt(px)
-            if (py >= ground) {
-                points.add(Offset(px, ground))
-                break
+            if (px in 0f..terrain.worldWidth) {
+                val ground = terrain.getHeightAt(px)
+                if (py >= ground) {
+                    points.add(Offset(px, ground))
+                    break
+                }
             }
             points.add(Offset(px, py))
         }

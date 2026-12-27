@@ -12,6 +12,7 @@ import com.example.audio.RetroAudioPlayer
 import com.example.correspondence.CorrespondenceManager
 import com.example.correspondence.CorrespondenceSlotsManager
 import com.example.correspondence.CorrespondenceTurnData
+import com.example.correspondence.DiscordWebhookManager
 import com.example.correspondence.MariaDbManager
 import com.example.correspondence.CraterRecord
 import com.example.correspondence.CrateRecord
@@ -138,6 +139,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _replayState = MutableStateFlow<ReplayBannerState?>(null)
     val replayState: StateFlow<ReplayBannerState?> = _replayState.asStateFlow()
 
+    // Practice Mode state
+    private val _practiceTracerEnabled = MutableStateFlow(true)
+    val practiceTracerEnabled: StateFlow<Boolean> = _practiceTracerEnabled.asStateFlow()
+
+    private val _practiceHits = MutableStateFlow(0)
+    val practiceHits: StateFlow<Int> = _practiceHits.asStateFlow()
+
+    private val _practiceShots = MutableStateFlow(0)
+    val practiceShots: StateFlow<Int> = _practiceShots.asStateFlow()
+
+    private val _lastShotTrail = MutableStateFlow<List<Offset>>(emptyList())
+    val lastShotTrail: StateFlow<List<Offset>> = _lastShotTrail.asStateFlow()
+
+    private var activeShotTrail = mutableListOf<Offset>()
+    private var practiceHitThisShot = false
+    private var practiceClosestMissX: Float? = null
+
     private var nextCrateId = 1L
     private var nextProjId = 1L
     private var nextTextId = 1L
@@ -161,6 +179,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _roundScores.value = mapOf(0 to 0, 1 to 0)
         _roundWinner.value = null
         _matchWinner.value = null
+        _practiceHits.value = 0
+        _practiceShots.value = 0
+        _lastShotTrail.value = emptyList()
         recordedCraters.clear()
         startRound(roundNum = 1)
         _screenState.value = GameScreenState.PLAYING
@@ -168,8 +189,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRound(roundNum: Int) {
         terrainSeed = System.currentTimeMillis()
+        val isPractice = _settings.value.matchMode == MatchMode.PRACTICE
         val styles = TerrainStyle.values()
-        val style = styles[(roundNum - 1) % styles.size]
+        val style = if (isPractice && _settings.value.practiceTerrainIndex in styles.indices) {
+            styles[_settings.value.practiceTerrainIndex]
+        } else {
+            styles[(roundNum - 1) % styles.size]
+        }
         terrain.generate(seed = terrainSeed, style = style)
 
         // Initialize tanks
@@ -177,11 +203,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 _settings.value.matchMode == MatchMode.CORRESPONDENCE
 
         val p1StartX = 120f
-        val p2StartX = 880f
+        val p2StartX = if (isPractice) {
+            Random.nextFloat() * 320f + 560f // Random target distance between 560 and 880
+        } else {
+            880f
+        }
+
+        val allWeaponsInfinite = WeaponType.values().associateWith { 999 }
+        val p1Inventory = if (isPractice) {
+            allWeaponsInfinite
+        } else {
+            _tanks.value.getOrNull(0)?.inventory ?: mapOf(
+                WeaponType.BABY_MISSILE to 999,
+                WeaponType.MISSILE to 3,
+                WeaponType.BOUNCER to 2,
+                WeaponType.MIRV to 2,
+                WeaponType.BABY_NUKE to 1
+            )
+        }
 
         val p1 = Tank(
             id = 0,
-            name = "Player 1",
+            name = if (isPractice) "Commander" else "Player 1",
             isHuman = true,
             color = Color(0xFF00E5FF), // Neon Cyan
             x = p1StartX,
@@ -190,22 +233,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             aimAngle = 45f,
             aimPower = 55f,
             health = 100,
-            cash = _tanks.value.getOrNull(0)?.cash ?: 200,
-            inventory = _tanks.value.getOrNull(0)?.inventory ?: mapOf(
-                WeaponType.BABY_MISSILE to 999,
-                WeaponType.MISSILE to 3,
-                WeaponType.BOUNCER to 2,
-                WeaponType.MIRV to 2,
-                WeaponType.BABY_NUKE to 1
-            )
+            fuel = 100f,
+            cash = if (isPractice) 99999 else (_tanks.value.getOrNull(0)?.cash ?: 200),
+            inventory = p1Inventory
         )
 
-        val p2Name = if (isP2Human) "Player 2" else "CPU (${_settings.value.aiDifficulty.displayName.substringBefore(" ")})"
+        val p2Name = when {
+            isPractice -> "Target Dummy"
+            isP2Human -> "Player 2"
+            else -> "CPU (${_settings.value.aiDifficulty.displayName.substringBefore(" ")})"
+        }
         val p2 = Tank(
             id = 1,
             name = p2Name,
             isHuman = isP2Human,
-            color = Color(0xFFFF5252), // Fiery Coral
+            color = if (isPractice) Color(0xFFF59E0B) else Color(0xFFFF5252),
             x = p2StartX,
             y = terrain.getHeightAt(p2StartX),
             tiltAngle = terrain.getSlopeAngleAt(p2StartX),
@@ -230,8 +272,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _floatingTexts.value = emptyList()
         _roundWinner.value = null
 
-        rollWind()
-        spawnSupplyCrate(forced = true) // Guaranteed crate at round start for immediate excitement!
+        if (isPractice && _settings.value.windMode == WindMode.CALM) {
+            _windSpeed.value = 0f
+        } else {
+            rollWind()
+        }
+        if (!isPractice) {
+            spawnSupplyCrate(forced = true) // Guaranteed crate at round start for immediate excitement!
+        } else {
+            addFloatingText("PRACTICE RANGE — ALL WEAPONS UNLIMITED", 500f, 110f, Color(0xFF10B981))
+        }
         updateTrajectoryGuide()
     }
 
@@ -292,13 +342,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val idx = _activeTankIndex.value
         val list = _tanks.value.toMutableList()
         val t = list.getOrNull(idx) ?: return
-        if (t.fuel <= 0f || _screenState.value != GameScreenState.PLAYING) return
+        val isPractice = _settings.value.matchMode == MatchMode.PRACTICE
+        if ((!isPractice && t.fuel <= 0f) || _screenState.value != GameScreenState.PLAYING) return
 
         val speed = 3.5f
         val newX = (t.x + direction * speed).coerceIn(40f, terrain.worldWidth - 40f)
         val newY = terrain.getHeightAt(newX)
         val newTilt = terrain.getSlopeAngleAt(newX)
-        val newFuel = (t.fuel - 1.2f).coerceAtLeast(0f)
+        val newFuel = if (isPractice) t.maxFuel else (t.fuel - 1.2f).coerceAtLeast(0f)
 
         list[idx] = t.copy(x = newX, y = newY, tiltAngle = newTilt, fuel = newFuel)
         _tanks.value = list
@@ -382,13 +433,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun fireWeapon() {
         if (_screenState.value != GameScreenState.PLAYING) return
         val shooter = activeTank ?: return
+        val isPractice = _settings.value.matchMode == MatchMode.PRACTICE
 
-        // Consume ammo
+        // Consume ammo (unlimited in Practice Mode)
         val weapon = shooter.selectedWeapon
         val currentAmmo = shooter.inventory[weapon] ?: 0
-        if (!weapon.isDefault && currentAmmo <= 0) return
+        if (!isPractice && !weapon.isDefault && currentAmmo <= 0) return
 
-        if (!weapon.isDefault) {
+        if (!isPractice && !weapon.isDefault) {
             val updatedInv = shooter.inventory.toMutableMap()
             updatedInv[weapon] = (currentAmmo - 1).coerceAtLeast(0)
             val updatedList = _tanks.value.toMutableList()
@@ -399,11 +451,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _tanks.value = updatedList
         }
 
+        if (isPractice) {
+            _practiceShots.value = _practiceShots.value + 1
+            activeShotTrail = mutableListOf()
+            practiceHitThisShot = false
+            practiceClosestMissX = null
+        }
+
         _screenState.value = GameScreenState.FIRING
 
-        // Projectile launch vector
+        // Projectile launch vector using calibrated BallisticsEngine speed factors
         val rad = shooter.aimAngle * (PI.toFloat() / 180f)
-        val speedMult = (if (shooter.hasSuperPropulsion) 9.8f else 6.2f) * weapon.speedMultiplier
+        val baseSpeedFactor = if (shooter.hasSuperPropulsion) ballistics.hyperSpeedFactor else ballistics.normalSpeedFactor
+        val speedMult = baseSpeedFactor * weapon.speedMultiplier
         val barrelLen = 22f
         val startX = shooter.x + cos(rad) * barrelLen
         val startY = shooter.y - 12f - sin(rad) * barrelLen
@@ -502,6 +562,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         if (stepped != null) {
                             nextProjs.add(stepped)
+                            if (_settings.value.matchMode == MatchMode.PRACTICE && !stepped.isSubmunition) {
+                                val pt = Offset(stepped.x, stepped.y)
+                                val last = activeShotTrail.lastOrNull()
+                                if (last == null || (pt - last).getDistanceSquared() > 144f) {
+                                    activeShotTrail.add(pt)
+                                }
+                            }
                         }
                     }
                     nextProjs.addAll(spawnedFromSplits)
@@ -616,12 +683,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Check damage to tanks
+        val isPractice = _settings.value.matchMode == MatchMode.PRACTICE
         val tanksList = _tanks.value.toMutableList()
         var shooterCashBonus = 0
         for (i in tanksList.indices) {
             val t = tanksList[i]
             val dist = sqrt((t.x - cx) * (t.x - cx) + (t.y - cy) * (t.y - cy))
+            if (isPractice && t.id == 1) {
+                // Track closest miss distance for Practice feedback
+                val signedMiss = cx - t.x
+                val prev = practiceClosestMissX
+                if (prev == null || abs(signedMiss) < abs(prev)) {
+                    practiceClosestMissX = signedMiss
+                }
+            }
             if (dist < blastR + 18f) {
+                // Keep Player 1 invincible in Practice Mode so players can test nukes freely
+                if (isPractice && t.id == 0) continue
+
                 val falloff = (1f - dist / (blastR + 18f)).coerceIn(0.2f, 1f)
                 val rawDmg = (damage * falloff).toInt()
 
@@ -640,6 +719,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (actualDmg > 0) {
                     newHealth = (newHealth - actualDmg).coerceAtLeast(0)
                     addFloatingText("-$actualDmg HP", t.x, t.y - 45f, Color(0xFFFF1744))
+                    if (isPractice && t.id == 1) {
+                        practiceHitThisShot = true
+                    }
                 }
 
                 // Cash reward
@@ -739,6 +821,55 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun endTurn() {
+        // Practice mode: never switch to AI or end match; save ghost trail, record hits/misses, respawn target if destroyed
+        if (_settings.value.matchMode == MatchMode.PRACTICE) {
+            if (activeShotTrail.size >= 2) {
+                _lastShotTrail.value = activeShotTrail.toList()
+            }
+            val list = _tanks.value.toMutableList()
+            val p1 = list.getOrNull(0)
+            val dummy = list.getOrNull(1)
+            if (p1 != null) {
+                list[0] = p1.copy(health = p1.maxHealth, fuel = p1.maxFuel, isDestroyed = false)
+            }
+            if (practiceHitThisShot) {
+                _practiceHits.value = _practiceHits.value + 1
+            } else if (practiceClosestMissX != null && dummy != null) {
+                val miss = practiceClosestMissX!!.toInt()
+                val label = if (miss >= 0) "MISS: +${miss}m LONG" else "MISS: ${miss}m SHORT"
+                addFloatingText(label, dummy.x, dummy.y - 52f, Color(0xFFFBBF24))
+            }
+
+            if (dummy != null && dummy.health <= 0) {
+                audio.playVictorySound()
+                val newTargetX = (Random.nextFloat() * 340f + 540f).let { candidate ->
+                    // Ensure target relocates noticeably
+                    if (abs(candidate - dummy.x) < 90f) {
+                        if (dummy.x > 710f) candidate - 180f else candidate + 180f
+                    } else candidate
+                }.coerceIn(480f, 920f)
+                val newY = terrain.getHeightAt(newTargetX)
+                list[1] = dummy.copy(
+                    x = newTargetX,
+                    y = newY,
+                    tiltAngle = terrain.getSlopeAngleAt(newTargetX),
+                    health = 100,
+                    shield = 0,
+                    isDestroyed = false
+                )
+                addFloatingText("TARGET DESTROYED! NEW TARGET SET", newTargetX, newY - 56f, Color(0xFF10B981))
+            } else if (practiceHitThisShot && dummy != null) {
+                addFloatingText("DIRECT HIT!", dummy.x, dummy.y - 68f, Color(0xFF10B981))
+            }
+
+            _tanks.value = list
+            _activeTankIndex.value = 0
+            _currentTurnNumber.value = _currentTurnNumber.value + 1
+            _screenState.value = GameScreenState.PLAYING
+            updateTrajectoryGuide()
+            return
+        }
+
         // Check if any tank is destroyed
         val survivors = _tanks.value.filter { it.health > 0 }
         if (survivors.size <= 1) {
@@ -755,12 +886,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val targetWins = (_settings.value.roundsCount / 2) + 1
             val maxScore = _roundScores.value.values.maxOrNull() ?: 0
             val isGameOver = maxScore >= targetWins || _currentRound.value >= _settings.value.roundsCount || _settings.value.matchMode == MatchMode.CORRESPONDENCE
+            val p1 = _tanks.value.getOrNull(0)
+            val p2 = _tanks.value.getOrNull(1)
+            val resolvedWinnerName = winner?.name ?: if ((p1?.health ?: 0) > 0) p1?.name ?: "" else p2?.name ?: ""
+            if (resolvedWinnerName.isNotBlank()) {
+                val appContext = getApplication<Application>()
+                val modeSnapshot = _settings.value.matchMode
+                val matchIdSnapshot = currentMatchId.value.trim().ifBlank { "EARTH-GAME-1" }
+                val p1NameSnap = p1?.name ?: "Player 1"
+                val p2NameSnap = p2?.name ?: "Player 2"
+                val p1ScoreSnap = _roundScores.value[0] ?: 0
+                val p2ScoreSnap = _roundScores.value[1] ?: 0
+                val roundSnap = _currentRound.value
+                viewModelScope.launch {
+                    DiscordWebhookManager.sendWinnerNotification(
+                        context = appContext,
+                        matchMode = modeSnapshot,
+                        matchId = matchIdSnapshot,
+                        winnerName = resolvedWinnerName,
+                        p1Name = p1NameSnap,
+                        p2Name = p2NameSnap,
+                        p1Score = p1ScoreSnap,
+                        p2Score = p2ScoreSnap,
+                        isMatchOver = isGameOver,
+                        roundNumber = roundSnap
+                    )
+                }
+            }
             if (isGameOver) {
                 _matchWinner.value = winner
                 if (_settings.value.matchMode == MatchMode.CORRESPONDENCE) {
-                    val p1 = _tanks.value.getOrNull(0)
-                    val p2 = _tanks.value.getOrNull(1)
-                    val winnerName = winner?.name ?: if ((p1?.health ?: 0) > 0) p1?.name ?: "" else p2?.name ?: ""
                     val finalTurnData = CorrespondenceTurnData(
                         turnNumber = _currentTurnNumber.value,
                         roundNumber = _currentRound.value,
@@ -788,14 +943,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         craters = recordedCraters.toList(),
                         crates = _powerUpCrates.value.map { CrateRecord(it.type, it.x, it.isGrounded) },
                         isGameOver = true,
-                        winnerName = winnerName
+                        winnerName = resolvedWinnerName
                     )
                     val code = CorrespondenceManager.encodeTurn(finalTurnData)
                     _lastTurnCode.value = code
                     _screenState.value = GameScreenState.CORRESPONDENCE_SHARE
 
                     // Automatically update remote database after game over in correspondence play
-                    autoSaveCorrespondenceTurn(finalTurnData, code, isGameOver = true, winnerName = winnerName)
+                    autoSaveCorrespondenceTurn(finalTurnData, code, isGameOver = true, winnerName = resolvedWinnerName)
                 } else {
                     _screenState.value = GameScreenState.MATCH_OVER
                 }
@@ -829,6 +984,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         // Supply crate airdrop check (40% chance if fewer than 3 crates)
         if (Random.nextFloat() < 0.45f && _powerUpCrates.value.size < 3) {
             spawnSupplyCrate(forced = false)
+        }
+
+        // Notify Discord webhook of next player's turn (filtered by user settings)
+        run {
+            val appContext = getApplication<Application>()
+            val modeSnapshot = _settings.value.matchMode
+            val matchIdSnapshot = currentMatchId.value.trim().ifBlank { "EARTH-GAME-1" }
+            val p1Snap = _tanks.value.getOrNull(0)
+            val p2Snap = _tanks.value.getOrNull(1)
+            val nextSnap = _tanks.value.getOrNull(nextIdx)
+            val prevSnap = _tanks.value.getOrNull(currentIdx)
+            val turnSnap = _currentTurnNumber.value
+            val roundSnap = _currentRound.value
+            val windSnap = _windSpeed.value
+            if (nextSnap != null) {
+                viewModelScope.launch {
+                    DiscordWebhookManager.sendTurnNotification(
+                        context = appContext,
+                        matchMode = modeSnapshot,
+                        matchId = matchIdSnapshot,
+                        turnNumber = turnSnap,
+                        roundNumber = roundSnap,
+                        nextPlayerName = nextSnap.name,
+                        previousPlayerName = prevSnap?.name,
+                        p1Name = p1Snap?.name ?: "Player 1",
+                        p1Hp = p1Snap?.health ?: 0,
+                        p2Name = p2Snap?.name ?: "Player 2",
+                        p2Hp = p2Snap?.health ?: 0,
+                        windSpeed = windSnap
+                    )
+                }
+            }
         }
 
         // If correspondence play, automatically update remote database after each turn and pause for share/sync
@@ -981,7 +1168,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updateTrajectoryGuide() {
         val t = activeTank
-        if (t != null && t.hasLaserGuide) {
+        val isPractice = _settings.value.matchMode == MatchMode.PRACTICE
+        val showGuide = t != null && (t.hasLaserGuide || (isPractice && _practiceTracerEnabled.value))
+        if (showGuide && t != null) {
             val rad = t.aimAngle * (PI.toFloat() / 180f)
             val startX = t.x + cos(rad) * 22f
             val startY = t.y - 12f - sin(rad) * 22f
@@ -993,12 +1182,61 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 windSpeed = _windSpeed.value,
                 isHyper = t.hasSuperPropulsion,
                 terrain = terrain,
-                maxSteps = 75
+                maxSteps = if (isPractice) 130 else 85,
+                weaponSpeedMultiplier = t.selectedWeapon.speedMultiplier
             )
             _trajectoryPoints.value = points
         } else {
             _trajectoryPoints.value = emptyList()
         }
+    }
+
+    fun togglePracticeTracer() {
+        _practiceTracerEnabled.value = !_practiceTracerEnabled.value
+        audio.playClickSound()
+        updateTrajectoryGuide()
+    }
+
+    fun cyclePracticeWind() {
+        val curr = abs(_windSpeed.value)
+        val nextWind = when {
+            curr < 1f -> 20f
+            curr < 25f -> -35f
+            curr < 45f -> 60f
+            curr < 70f -> -80f
+            else -> 0f
+        }
+        _windSpeed.value = nextWind
+        audio.playClickSound()
+        val label = if (nextWind == 0f) "WIND: CALM" else "WIND: ${if (nextWind > 0) "+" else ""}${nextWind.toInt()} m/s"
+        addFloatingText(label, 500f, 110f, Color(0xFF38BDF8))
+        updateTrajectoryGuide()
+    }
+
+    fun movePracticeTarget() {
+        val list = _tanks.value.toMutableList()
+        val dummy = list.getOrNull(1) ?: return
+        val newTargetX = (Random.nextFloat() * 380f + 520f).coerceIn(460f, 920f)
+        val newY = terrain.getHeightAt(newTargetX)
+        list[1] = dummy.copy(
+            x = newTargetX,
+            y = newY,
+            tiltAngle = terrain.getSlopeAngleAt(newTargetX),
+            health = 100,
+            shield = 0,
+            isDestroyed = false
+        )
+        _tanks.value = list
+        _lastShotTrail.value = emptyList()
+        audio.playClickSound()
+        addFloatingText("NEW TARGET", newTargetX, newY - 46f, Color(0xFFF59E0B))
+    }
+
+    fun resetPracticeArena() {
+        recordedCraters.clear()
+        _lastShotTrail.value = emptyList()
+        startRound(roundNum = _currentRound.value)
+        _screenState.value = GameScreenState.PLAYING
     }
 
     // Shop purchase
@@ -1228,7 +1466,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             val shooter = _tanks.value.getOrNull(shooterId) ?: return@launch
             val rad = shooter.aimAngle * (PI.toFloat() / 180f)
-            val speedMult = 6.2f * weapon.speedMultiplier
+            val speedMult = ballistics.normalSpeedFactor * weapon.speedMultiplier
             val barrelLen = 22f
             val startX = shooter.x + cos(rad) * barrelLen
             val startY = shooter.y - 12f - sin(rad) * barrelLen

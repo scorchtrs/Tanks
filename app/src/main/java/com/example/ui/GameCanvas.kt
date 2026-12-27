@@ -47,7 +47,9 @@ fun GameCanvas(
     windSpeed: Float,
     isFiring: Boolean,
     onAimChange: (Float, Float) -> Unit, // angle, power
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastShotTrail: List<Offset> = emptyList(),
+    isPracticeMode: Boolean = false
 ) {
     Canvas(
         modifier = modifier
@@ -74,7 +76,8 @@ fun GameCanvas(
 
                         if (deg in 0f..180f) {
                             val dist = sqrt(dx * dx + dy * dy)
-                            val power = (dist / 2.5f).coerceIn(10f, 100f)
+                            val maxDragPx = kotlin.math.min(size.width, size.height) * 0.55f
+                            val power = ((dist / maxDragPx.coerceAtLeast(100f)) * 100f).coerceIn(5f, 100f)
                             onAimChange(deg, power)
                         }
                     }
@@ -93,34 +96,43 @@ fun GameCanvas(
         // 3. Draw Deformed Terrain
         drawTerrain(terrain, scaleX, scaleY)
 
-        // 4. Draw Trajectory Guide (if active)
+        // 4. Draw previous shot ghost arc (Practice Mode comparison)
+        if (lastShotTrail.size >= 2) {
+            drawLastShotGhostTrail(lastShotTrail, scaleX, scaleY)
+        }
+
+        // 5. Draw Trajectory Guide (if active)
         if (trajectoryPoints.isNotEmpty()) {
             drawTrajectoryGuide(trajectoryPoints, scaleX, scaleY)
         }
 
-        // 5. Draw Power-Up Crates
+        // 6. Draw Power-Up Crates
         for (crate in powerUpCrates) {
             drawCrate(crate, scaleX, scaleY)
         }
 
-        // 6. Draw Tanks
+        // 7. Draw Tanks (with practice bullseye ring on target dummy)
         for (i in tanks.indices) {
             val tank = tanks[i]
             val isActive = i == activeTankIndex
+            if (isPracticeMode && tank.id == 1 && !tank.isDestroyed) {
+                drawTargetReticle(tank, scaleX, scaleY)
+            }
             drawTank(tank, isActive, scaleX, scaleY)
         }
 
-        // 7. Draw Active Projectiles & Trails
+        // 8. Draw Active Projectiles, Trails & Off-screen Trackers
         for (proj in projectiles) {
             drawProjectile(proj, scaleX, scaleY)
+            drawOffscreenIndicator(proj, terrain, scaleX, scaleY)
         }
 
-        // 8. Draw Explosions & Particles
+        // 9. Draw Explosions & Particles
         for (part in particles) {
             drawParticle(part, scaleX, scaleY)
         }
 
-        // 9. Draw Floating Combat Text
+        // 10. Draw Floating Combat Text
         for (ft in floatingTexts) {
             drawFloatingText(ft, scaleX, scaleY)
         }
@@ -489,6 +501,94 @@ private fun DrawScope.drawParticle(part: Particle, scaleX: Float, scaleY: Float)
     )
 }
 
+private fun DrawScope.drawLastShotGhostTrail(points: List<Offset>, scaleX: Float, scaleY: Float) {
+    if (points.size < 2) return
+    val path = Path()
+    path.moveTo(points.first().x * scaleX, points.first().y * scaleY)
+    for (i in 1 until points.size) {
+        path.lineTo(points[i].x * scaleX, points[i].y * scaleY)
+    }
+    drawPath(
+        path = path,
+        color = Color(0xFF94A3B8).copy(alpha = 0.45f),
+        style = Stroke(
+            width = 2f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
+        )
+    )
+}
+
+private fun DrawScope.drawTargetReticle(tank: Tank, scaleX: Float, scaleY: Float) {
+    val cx = tank.x * scaleX
+    val cy = tank.y * scaleY - 14f
+    val pulse = (sin(System.currentTimeMillis() * 0.006) * 2.5f).toFloat()
+    drawCircle(
+        color = Color(0xFFF59E0B).copy(alpha = 0.45f),
+        radius = 36f + pulse,
+        center = Offset(cx, cy),
+        style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f))
+    )
+    drawCircle(
+        color = Color(0xFFF59E0B).copy(alpha = 0.25f),
+        radius = 52f + pulse,
+        center = Offset(cx, cy),
+        style = Stroke(width = 1.2f)
+    )
+}
+
+private fun DrawScope.drawOffscreenIndicator(
+    proj: Projectile,
+    terrain: TerrainEngine,
+    scaleX: Float,
+    scaleY: Float
+) {
+    val isAbove = proj.y < 0f
+    val isLeft = proj.x < 0f
+    val isRight = proj.x > terrain.worldWidth
+    if (!isAbove && !isLeft && !isRight) return
+
+    val color = Color(proj.weaponType.color)
+    val clampedX = (proj.x * scaleX).coerceIn(28f, size.width - 28f)
+    val clampedY = (proj.y * scaleY).coerceIn(58f, size.height - 68f)
+
+    if (isAbove) {
+        val chevron = Path().apply {
+            moveTo(clampedX, 46f)
+            lineTo(clampedX - 8f, 60f)
+            lineTo(clampedX + 8f, 60f)
+            close()
+        }
+        drawPath(chevron, color = color)
+        val altMeters = (-proj.y).toInt()
+        drawContext.canvas.nativeCanvas.apply {
+            val paint = android.graphics.Paint().apply {
+                this.color = android.graphics.Color.WHITE
+                textSize = 22f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                textAlign = android.graphics.Paint.Align.CENTER
+                setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+            }
+            drawText("↑${altMeters}m", clampedX, 79f, paint)
+        }
+    } else if (isLeft) {
+        val chevron = Path().apply {
+            moveTo(14f, clampedY)
+            lineTo(28f, clampedY - 8f)
+            lineTo(28f, clampedY + 8f)
+            close()
+        }
+        drawPath(chevron, color = color)
+    } else if (isRight) {
+        val chevron = Path().apply {
+            moveTo(size.width - 14f, clampedY)
+            lineTo(size.width - 28f, clampedY - 8f)
+            lineTo(size.width - 28f, clampedY + 8f)
+            close()
+        }
+        drawPath(chevron, color = color)
+    }
+}
+
 private fun DrawScope.drawTrajectoryGuide(points: List<Offset>, scaleX: Float, scaleY: Float) {
     val path = Path()
     if (points.isEmpty()) return
@@ -527,7 +627,7 @@ private fun DrawScope.drawFloatingText(ft: FloatingText, scaleX: Float, scaleY: 
                 (ft.color.green * 255).toInt(),
                 (ft.color.blue * 255).toInt()
             )
-            textSize = 28f
+            textSize = (size.height * 0.042f).coerceIn(22f, 34f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             textAlign = android.graphics.Paint.Align.CENTER
             setShadowLayer(4f, 1f, 1f, android.graphics.Color.BLACK)

@@ -34,17 +34,56 @@ import kotlin.math.abs
 @Composable
 fun WindIndicator(
     windSpeed: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val isEast = windSpeed >= 0
     val magnitude = abs(windSpeed)
     val animatedMagnitude by animateFloatAsState(targetValue = magnitude, label = "wind_mag")
 
     val (desc, tagColor) = when {
+        magnitude < 1f -> "Calm" to Color(0xFF94A3B8)
         magnitude < 10f -> "Calm" to Color(0xFF94A3B8)
         magnitude < 30f -> "Light Breeze" to Color(0xFF38BDF8)
         magnitude < 60f -> "Moderate Wind" to Color(0xFFFBBF24)
         else -> "Gale Force" to Color(0xFFF43F5E)
+    }
+
+    if (compact) {
+        Box(
+            modifier = modifier
+                .testTag("wind_indicator")
+                .background(Color(0xCC0F172A), RoundedCornerShape(10.dp))
+                .border(1.dp, tagColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Air,
+                    contentDescription = "Wind Gauge",
+                    tint = tagColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                if (magnitude >= 0.5f) {
+                    Icon(
+                        imageVector = if (isEast) Icons.AutoMirrored.Filled.ArrowForward else Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (isEast) "Blowing East" else "Blowing West",
+                        tint = tagColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Text(
+                    text = if (magnitude < 0.5f) "CALM" else "${String.format("%.1f", animatedMagnitude)} ${if (isEast) "E" else "W"}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+            }
+        }
+        return
     }
 
     Box(

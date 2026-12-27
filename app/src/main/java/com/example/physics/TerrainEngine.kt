@@ -20,12 +20,12 @@ class TerrainEngine(
 
     fun generate(seed: Long = System.currentTimeMillis(), style: TerrainStyle = TerrainStyle.HILLS) {
         val rand = Random(seed)
-        val baseBaseline = worldHeight * 0.62f
+        val baseBaseline = worldHeight * 0.58f
         val amp1 = when (style) {
-            TerrainStyle.HILLS -> worldHeight * 0.18f
-            TerrainStyle.PEAKS -> worldHeight * 0.28f
-            TerrainStyle.CANYON -> worldHeight * 0.24f
-            TerrainStyle.PLATEAU -> worldHeight * 0.15f
+            TerrainStyle.HILLS -> worldHeight * 0.16f
+            TerrainStyle.PEAKS -> worldHeight * 0.25f
+            TerrainStyle.CANYON -> worldHeight * 0.21f
+            TerrainStyle.PLATEAU -> worldHeight * 0.14f
         }
         val freq1 = (rand.nextFloat() * 1.5f + 1.2f) * 2f * PI.toFloat() / worldWidth
         val freq2 = (rand.nextFloat() * 2.0f + 2.5f) * 2f * PI.toFloat() / worldWidth
@@ -45,18 +45,18 @@ class TerrainEngine(
                 // Dig a deep valley in the middle
                 val distFromMid = kotlin.math.abs(x - worldWidth * 0.5f) / (worldWidth * 0.5f)
                 if (distFromMid < 0.45f) {
-                    val canyonDepth = (1f - distFromMid / 0.45f) * (worldHeight * 0.25f)
+                    val canyonDepth = (1f - distFromMid / 0.45f) * (worldHeight * 0.22f)
                     h += canyonDepth
                 }
             } else if (style == TerrainStyle.PLATEAU) {
                 // Flatten tops
-                if (h < worldHeight * 0.45f) {
-                    h = worldHeight * 0.45f + (h - worldHeight * 0.45f) * 0.2f
+                if (h < worldHeight * 0.44f) {
+                    h = worldHeight * 0.44f + (h - worldHeight * 0.44f) * 0.2f
                 }
             }
 
-            // Clamp so terrain doesn't touch the top sky or sink off the bottom
-            heights[i] = h.coerceIn(worldHeight * 0.22f, worldHeight * 0.88f)
+            // Clamp so terrain leaves ample sky above and bedrock space below for floating landscape controls
+            heights[i] = h.coerceIn(worldHeight * 0.24f, worldHeight * 0.78f)
         }
     }
 
@@ -98,8 +98,8 @@ class TerrainEngine(
                 val halfChord = sqrt(rSq - dxSq)
                 val craterBottomY = cy + halfChord
                 if (craterBottomY > heights[i]) {
-                    // Deepen the ground
-                    heights[i] = min(worldHeight * 0.95f, max(heights[i], craterBottomY))
+                    // Deepen the ground (stay above bottom landscape controls bedrock)
+                    heights[i] = min(worldHeight * 0.82f, max(heights[i], craterBottomY))
                     affected = true
                 }
             }

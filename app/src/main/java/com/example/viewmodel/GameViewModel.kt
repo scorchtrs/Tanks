@@ -174,11 +174,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startMatch() {
+        replayJob?.cancel()
+        simJob?.cancel()
+        _projectiles.value = emptyList()
+        _particles.value = emptyList()
+        _floatingTexts.value = emptyList()
+        _replayState.value = null
         _currentRound.value = 1
         _currentTurnNumber.value = 1
         _roundScores.value = mapOf(0 to 0, 1 to 0)
         _roundWinner.value = null
         _matchWinner.value = null
+        _lastTurnCode.value = ""
+        lastFiredData = null
+        loadedTurnData = null
         _practiceHits.value = 0
         _practiceShots.value = 0
         _lastShotTrail.value = emptyList()
@@ -1107,10 +1116,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         winnerName: String
     ) {
         val appContext = getApplication<Application>()
+        val p1 = _tanks.value.getOrNull(0)?.name ?: "Player 1"
+        val p2 = _tanks.value.getOrNull(1)?.name ?: "Player 2"
+        val matchId = currentMatchId.value.trim().ifBlank { "EARTH-GAME-1" }
         viewModelScope.launch {
-            val p1 = _tanks.value.getOrNull(0)?.name ?: "Player 1"
-            val p2 = _tanks.value.getOrNull(1)?.name ?: "Player 2"
-            val matchId = currentMatchId.value.trim().ifBlank { "EARTH-GAME-1" }
             Log.d("GameViewModel", "Auto-saving correspondence turn #${turnData.turnNumber} to $matchId (gameOver=$isGameOver)")
             val result = MariaDbManager.saveTurn(
                 context = appContext,
@@ -1317,7 +1326,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         simJob?.cancel()
         _projectiles.value = emptyList()
         _particles.value = emptyList()
+        _floatingTexts.value = emptyList()
         _replayState.value = null
+        _roundWinner.value = null
+        _matchWinner.value = null
+        _roundScores.value = mapOf(0 to 0, 1 to 0)
+        _lastTurnCode.value = ""
+        lastFiredData = null
+        loadedTurnData = null
+        recordedCraters.clear()
         _screenState.value = GameScreenState.MENU
     }
 
@@ -1361,6 +1378,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun loadCorrespondenceTurn(code: String, p1Name: String? = null, p2Name: String? = null): Boolean {
         val data = CorrespondenceManager.decodeTurn(code) ?: return false
+        replayJob?.cancel()
+        simJob?.cancel()
+        _projectiles.value = emptyList()
+        _particles.value = emptyList()
+        _floatingTexts.value = emptyList()
+        _replayState.value = null
+        _roundWinner.value = null
+        _matchWinner.value = null
+        _roundScores.value = mapOf(0 to 0, 1 to 0)
+        _lastTurnCode.value = ""
+        lastFiredData = null
         loadedTurnData = data
         _settings.value = _settings.value.copy(matchMode = MatchMode.CORRESPONDENCE)
         _currentRound.value = data.roundNumber
@@ -1627,7 +1655,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _currentRound.value = targetData.roundNumber
         _activeTankIndex.value = targetData.activeTankIndex
 
-        val isOver = targetData.isGameOver || (p1?.health ?: 100) <= 0 || (p2?.health ?: 100) <= 0
+        val isOver = targetData.isGameOver || targetData.p1Health <= 0 || targetData.p2Health <= 0
         if (isOver) {
             val winner = if (targetData.winnerName.isNotBlank()) {
                 list.firstOrNull { it.name.equals(targetData.winnerName, ignoreCase = true) }
@@ -1638,6 +1666,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _matchWinner.value = winner
             _screenState.value = GameScreenState.MATCH_OVER
         } else {
+            _roundWinner.value = null
+            _matchWinner.value = null
             _screenState.value = GameScreenState.PLAYING
             updateTrajectoryGuide()
             val nextPlayerName = list.getOrNull(targetData.activeTankIndex)?.name ?: "Player ${targetData.activeTankIndex + 1}"
@@ -1667,7 +1697,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             y = terrain.getHeightAt(data.p1X),
             health = data.p1Health,
             shield = data.p1Shield,
-            cash = data.p1Cash
+            cash = data.p1Cash,
+            isDestroyed = data.p1Health <= 0
         )
         val p2 = Tank(
             id = 1,
@@ -1678,7 +1709,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             y = terrain.getHeightAt(data.p2X),
             health = data.p2Health,
             shield = data.p2Shield,
-            cash = data.p2Cash
+            cash = data.p2Cash,
+            isDestroyed = data.p2Health <= 0
         )
         _tanks.value = listOf(p1, p2)
         _windSpeed.value = data.windSpeed
@@ -1695,7 +1727,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val isOver = data.isGameOver || (p1.health <= 0 || p2.health <= 0)
+        val isOver = data.isGameOver || data.p1Health <= 0 || data.p2Health <= 0
         if (isOver) {
             val winner = if (data.winnerName.isNotBlank()) {
                 listOf(p1, p2).firstOrNull { it.name.equals(data.winnerName, ignoreCase = true) }
@@ -1706,6 +1738,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _matchWinner.value = winner
             _screenState.value = GameScreenState.MATCH_OVER
         } else {
+            _roundWinner.value = null
+            _matchWinner.value = null
             _screenState.value = GameScreenState.PLAYING
             updateTrajectoryGuide()
             addFloatingText("TURN #${data.turnNumber} LOADED!", 500f, 100f, Color(0xFF00E5FF))

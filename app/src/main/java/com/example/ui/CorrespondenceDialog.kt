@@ -93,6 +93,8 @@ fun CorrespondenceShareDialog(
     var uploadStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     val decodedTurn = remember(turnCode) { CorrespondenceManager.decodeTurn(turnCode) }
+    val effectiveIsGameOver = decodedTurn?.isGameOver ?: isGameOver
+    val effectiveWinnerName = if (decodedTurn != null) decodedTurn.winnerName else winnerName
 
     // Try auto-upload if configured
     LaunchedEffect(turnCode) {
@@ -106,14 +108,14 @@ fun CorrespondenceShareDialog(
                 turnCode = turnCode,
                 p1Name = p1Name,
                 p2Name = p2Name,
-                isGameOver = isGameOver,
-                winnerName = winnerName
+                isGameOver = effectiveIsGameOver,
+                winnerName = effectiveWinnerName
             )
             isUploading = false
             res.fold(
                 onSuccess = {
-                    val statusText = if (isGameOver) {
-                        "Game Over synced to MariaDB earth! Winner: $winnerName"
+                    val statusText = if (effectiveIsGameOver) {
+                        "Game Over synced to MariaDB earth! Winner: $effectiveWinnerName"
                     } else {
                         "Turn #${decodedTurn.turnNumber} synced to MariaDB earth@trsbox.net!"
                     }
@@ -256,14 +258,14 @@ fun CorrespondenceShareDialog(
                                                 turnCode = turnCode,
                                                 p1Name = p1Name,
                                                 p2Name = p2Name,
-                                                isGameOver = isGameOver,
-                                                winnerName = winnerName
+                                                isGameOver = effectiveIsGameOver,
+                                                winnerName = effectiveWinnerName
                                             )
                                             isUploading = false
                                             res.fold(
                                                 onSuccess = {
-                                                    val statusText = if (isGameOver) {
-                                                        "Game Over uploaded! Winner: $winnerName"
+                                                    val statusText = if (effectiveIsGameOver) {
+                                                        "Game Over uploaded! Winner: $effectiveWinnerName"
                                                     } else {
                                                         "Turn #${decodedTurn.turnNumber} uploaded to MariaDB earth!"
                                                     }

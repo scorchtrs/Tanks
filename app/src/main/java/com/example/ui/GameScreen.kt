@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.correspondence.CorrespondenceManager
 import com.example.findActivity
 import com.example.model.MatchMode
 import com.example.model.Tank
@@ -768,11 +769,12 @@ fun GameScreen(
             GameScreenState.CORRESPONDENCE_SHARE -> {
                 val p1 = tanks.getOrNull(0)?.name ?: "Player 1"
                 val p2 = tanks.getOrNull(1)?.name ?: "Player 2"
+                val decodedTurn = remember(lastTurnCode) { CorrespondenceManager.decodeTurn(lastTurnCode) }
                 CorrespondenceShareDialog(
                     turnCode = lastTurnCode,
                     matchId = currentMatchId,
-                    isGameOver = matchWinner != null,
-                    winnerName = matchWinner?.name ?: "",
+                    isGameOver = decodedTurn?.isGameOver ?: false,
+                    winnerName = decodedTurn?.winnerName ?: "",
                     p1Name = p1,
                     p2Name = p2,
                     onContinue = { viewModel.continueAfterShare() },

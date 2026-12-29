@@ -1351,10 +1351,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _tanks.value = list
 
         if (context != null && _settings.value.matchMode == MatchMode.CORRESPONDENCE) {
+            val appContext = context.applicationContext
+            val matchId = currentMatchId.value.trim().ifBlank { "EARTH-GAME-1" }
             val p1 = list.getOrNull(0)?.name ?: "Player 1"
             val p2 = list.getOrNull(1)?.name ?: "Player 2"
             viewModelScope.launch {
-                MariaDbManager.updateMatchPlayerNames(context, currentMatchId.value, p1, p2)
+                val res = MariaDbManager.updateMatchPlayerNames(appContext, matchId, p1, p2)
+                res.fold(
+                    onSuccess = {
+                        CorrespondenceSlotsManager.refreshAllSlots(appContext)
+                        addFloatingText("NAMES SAVED!", 500f, 80f, Color(0xFF10B981))
+                    },
+                    onFailure = { err ->
+                        Log.e("GameViewModel", "Failed to save player names for $matchId", err)
+                        addFloatingText("NAME SAVE FAILED", 500f, 80f, Color(0xFFF87171))
+                    }
+                )
             }
         }
     }

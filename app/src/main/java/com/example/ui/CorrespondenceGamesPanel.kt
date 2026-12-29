@@ -81,6 +81,8 @@ fun CorrespondenceGamesPanel(
     var editingNamesSlot by remember { mutableStateOf<CorrespondenceSlotState?>(null) }
     var editP1Name by remember { mutableStateOf("") }
     var editP2Name by remember { mutableStateOf("") }
+    var isSavingNames by remember { mutableStateOf(false) }
+    var namesError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         CorrespondenceSlotsManager.refreshAllSlots(context)
@@ -221,8 +223,9 @@ fun CorrespondenceGamesPanel(
                                 val res = CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
                                 slotLoadingIndex = null
                                 res.fold(
-                                    onSuccess = {
-                                        onPlaySlot(slot.slotNumber, slot.matchId, null, slot.p1Name, slot.p2Name)
+                                    onSuccess = { newMatchId ->
+                                        statusMessage = "Started new game $newMatchId (old match deleted)"
+                                        onPlaySlot(slot.slotNumber, newMatchId, null, slot.p1Name, slot.p2Name)
                                     },
                                     onFailure = { err ->
                                         statusMessage = "Slot ${slot.slotNumber} new game error: ${err.localizedMessage ?: "Failed to reset match"}"
@@ -238,6 +241,7 @@ fun CorrespondenceGamesPanel(
                             editingNamesSlot = slot
                             editP1Name = slot.p1Name
                             editP2Name = slot.p2Name
+                            namesError = null
                         }
                     )
                 }
@@ -305,7 +309,7 @@ fun CorrespondenceGamesPanel(
     if (editingNamesSlot != null) {
         val slot = editingNamesSlot!!
         AlertDialog(
-            onDismissRequest = { editingNamesSlot = null },
+            onDismissRequest = { if (!isSavingNames) editingNamesSlot = null },
             title = {
                 Text("Change Names (Slot ${slot.slotNumber})", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             },
@@ -322,6 +326,7 @@ fun CorrespondenceGamesPanel(
                         onValueChange = { editP1Name = it },
                         label = { Text("Player 1 Name") },
                         singleLine = true,
+                        enabled = !isSavingNames,
                         modifier = Modifier.fillMaxWidth(),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color(0xFF1E293B),
@@ -336,6 +341,7 @@ fun CorrespondenceGamesPanel(
                         onValueChange = { editP2Name = it },
                         label = { Text("Player 2 Name") },
                         singleLine = true,
+                        enabled = !isSavingNames,
                         modifier = Modifier.fillMaxWidth(),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color(0xFF1E293B),
@@ -344,25 +350,61 @@ fun CorrespondenceGamesPanel(
                             unfocusedTextColor = Color(0xFFFF5252)
                         )
                     )
+                    if (namesError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = namesError!!,
+                            fontSize = 11.sp,
+                            color = Color(0xFFF87171),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isSavingNames,
                     onClick = {
-                        val p1 = editP1Name.ifBlank { "Player 1" }
-                        val p2 = editP2Name.ifBlank { "Player 2" }
+                        val p1 = editP1Name.trim().ifBlank { "Player 1" }
+                        val p2 = editP2Name.trim().ifBlank { "Player 2" }
+                        isSavingNames = true
+                        namesError = null
+                        statusMessage = null
                         scope.launch {
-                            CorrespondenceSlotsManager.updateSlotPlayerNames(context, slot.slotNumber, p1, p2)
+                            val config = MariaDbManager.loadConfig(context)
+                            if (config.user.isBlank()) {
+                                isSavingNames = false
+                                editingNamesSlot = null
+                                onOpenSettings()
+                                return@launch
+                            }
+                            val res = CorrespondenceSlotsManager.updateSlotPlayerNames(context, slot.slotNumber, p1, p2)
+                            isSavingNames = false
+                            res.fold(
+                                onSuccess = {
+                                    statusMessage = "Saved names for Slot ${slot.slotNumber}: $p1 vs $p2"
+                                    editingNamesSlot = null
+                                },
+                                onFailure = { err ->
+                                    namesError = "Save failed: ${err.localizedMessage ?: "Database error"}"
+                                }
+                            )
                         }
-                        editingNamesSlot = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                 ) {
-                    Text("SAVE TO DATABASE")
+                    if (isSavingNames) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Text("SAVE TO DATABASE")
+                    }
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { editingNamesSlot = null }) {
+                OutlinedButton(
+                    enabled = !isSavingNames,
+                    onClick = { editingNamesSlot = null }
+                ) {
                     Text("CANCEL")
                 }
             },

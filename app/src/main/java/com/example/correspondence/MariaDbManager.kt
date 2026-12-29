@@ -24,7 +24,8 @@ data class MariaDbMatchSummary(
     val p2Name: String = "Player 2",
     val isGameOver: Boolean = false,
     val winnerName: String = "",
-    val lastUpdated: String = ""
+    val lastUpdated: String = "",
+    val hasTurnData: Boolean = true
 )
 
 data class MariaDbTurnResult(
@@ -291,20 +292,81 @@ object MariaDbManager {
         p2Name: String
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         val config = loadConfig(context)
+        if (config.user.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("MariaDB username is not configured"))
+        }
+        val trimmedId = matchId.trim()
+        val cleanP1 = p1Name.trim().ifBlank { "Player 1" }
+        val cleanP2 = p2Name.trim().ifBlank { "Player 2" }
         try {
             getConnection(config).use { conn ->
                 initTables(conn)
                 val sql = "UPDATE scorched_matches SET p1_name = ?, p2_name = ? WHERE match_id = ?"
-                conn.prepareStatement(sql).use { ps ->
-                    ps.setString(1, p1Name.trim().ifBlank { "Player 1" })
-                    ps.setString(2, p2Name.trim().ifBlank { "Player 2" })
-                    ps.setString(3, matchId.trim())
+                val updatedRows = conn.prepareStatement(sql).use { ps ->
+                    ps.setString(1, cleanP1)
+                    ps.setString(2, cleanP2)
+                    ps.setString(3, trimmedId)
                     ps.executeUpdate()
+                }
+                if (updatedRows == 0) {
+                    val upsertSql = """
+                        INSERT INTO scorched_matches
+                            (match_id, turn_number, round_number, active_tank_index, p1_name, p2_name, last_weapon, turn_code, last_updated)
+                        VALUES (?, 0, 1, 0, ?, ?, '', '', CURRENT_TIMESTAMP)
+                        ON DUPLICATE KEY UPDATE
+                            p1_name = VALUES(p1_name),
+                            p2_name = VALUES(p2_name),
+                            last_updated = CURRENT_TIMESTAMP;
+                    """.trimIndent()
+                    conn.prepareStatement(upsertSql).use { ps ->
+                        ps.setString(1, trimmedId)
+                        ps.setString(2, cleanP1)
+                        ps.setString(3, cleanP2)
+                        ps.executeUpdate()
+                    }
                 }
                 Result.success(true)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to update player names in MariaDB", e)
+            Log.e(TAG, "Failed to update player names in MariaDB for $trimmedId", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches all match IDs present in scorched_matches and scorched_turn_history so new games never reuse an old ID.
+     */
+    suspend fun fetchAllUsedMatchIds(context: Context): Result<Set<String>> = withContext(Dispatchers.IO) {
+        val config = loadConfig(context)
+        if (config.user.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("MariaDB username is not configured"))
+        }
+        try {
+            getConnection(config).use { conn ->
+                initTables(conn)
+                val ids = mutableSetOf<String>()
+                conn.createStatement().use { stmt ->
+                    stmt.executeQuery("SELECT DISTINCT match_id FROM scorched_matches").use { rs ->
+                        while (rs.next()) {
+                            val id = rs.getString("match_id")?.trim()
+                            if (!id.isNullOrBlank()) ids.add(id.uppercase())
+                        }
+                    }
+                }
+                try {
+                    conn.createStatement().use { stmt ->
+                        stmt.executeQuery("SELECT DISTINCT match_id FROM scorched_turn_history").use { rs ->
+                            while (rs.next()) {
+                                val id = rs.getString("match_id")?.trim()
+                                if (!id.isNullOrBlank()) ids.add(id.uppercase())
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+                Result.success(ids)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to fetch used match IDs from MariaDB", e)
             Result.failure(e)
         }
     }
@@ -344,14 +406,12 @@ object MariaDbManager {
                             val p1Name = rs.getString("p1_name") ?: "Player 1"
                             val p2Name = rs.getString("p2_name") ?: "Player 2"
                             val code = rs.getString("turn_code") ?: ""
-                            if (code.isBlank()) {
-                                continue
-                            }
+                            val hasTurnData = code.isNotBlank()
 
                             var isGameOver = false
                             var winnerName = ""
 
-                            if (code.isNotBlank()) {
+                            if (hasTurnData) {
                                 try {
                                     val decoded = CorrespondenceManager.decodeTurn(code)
                                     if (decoded != null) {
@@ -377,14 +437,15 @@ object MariaDbManager {
 
                             map[id] = MariaDbMatchSummary(
                                 matchId = id,
-                                turnNumber = rs.getInt("turn_number"),
+                                turnNumber = if (hasTurnData) rs.getInt("turn_number") else 0,
                                 roundNumber = rs.getInt("round_number"),
-                                activeTankIndex = rs.getInt("active_tank_index"),
+                                activeTankIndex = if (hasTurnData) rs.getInt("active_tank_index") else 0,
                                 p1Name = p1Name,
                                 p2Name = p2Name,
                                 isGameOver = isGameOver,
                                 winnerName = winnerName,
-                                lastUpdated = lastUpdated
+                                lastUpdated = if (hasTurnData) lastUpdated else "",
+                                hasTurnData = hasTurnData
                             )
                         }
                         Result.success(map)

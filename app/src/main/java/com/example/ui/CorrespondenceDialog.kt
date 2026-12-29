@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
@@ -175,10 +176,14 @@ fun CorrespondenceShareDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "YOUR SHOT IS COMPLETE!",
+                    text = if (effectiveIsGameOver) {
+                        "GAME OVER! ${if (effectiveWinnerName.isNotBlank()) "WINNER: $effectiveWinnerName" else ""}"
+                    } else {
+                        "YOUR TURN IS COMPLETE!"
+                    },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
+                    color = if (effectiveIsGameOver) Color(0xFFEAB308) else Color.White
                 )
 
                 Text(
@@ -383,20 +388,24 @@ fun CorrespondenceShareDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
+                    Button(
                         onClick = onMainMenu,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .testTag("exit_to_correspondence_menu_button"),
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF94A3B8))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                     ) {
-                        Text("MAIN MENU", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Exit to Correspondence Menu", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("EXIT TO MENU", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = onContinue,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E))
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF22C55E))
                     ) {
                         Text("CONTINUE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }

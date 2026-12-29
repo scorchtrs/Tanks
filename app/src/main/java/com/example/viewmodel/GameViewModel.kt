@@ -14,6 +14,7 @@ import com.example.correspondence.CorrespondenceSlotsManager
 import com.example.correspondence.CorrespondenceTurnData
 import com.example.correspondence.DiscordWebhookManager
 import com.example.correspondence.MariaDbManager
+import com.example.correspondence.PlayerProfileManager
 import com.example.correspondence.CraterRecord
 import com.example.correspondence.CrateRecord
 import com.example.model.ActiveBuff
@@ -231,9 +232,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        val defaultP1Name = when {
+            isPractice -> "Commander"
+            _settings.value.matchMode == MatchMode.CORRESPONDENCE ->
+                PlayerProfileManager.loadUsername(getApplication()).ifBlank { "Player 1" }
+            else -> "Player 1"
+        }
+
         val p1 = Tank(
             id = 0,
-            name = if (isPractice) "Commander" else "Player 1",
+            name = defaultP1Name,
             isHuman = true,
             color = Color(0xFF00E5FF), // Neon Cyan
             x = p1StartX,
@@ -1375,13 +1383,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         currentMatchId.value = matchId
         _settings.value = _settings.value.copy(matchMode = MatchMode.CORRESPONDENCE)
         startMatch()
-        if (!p1Name.isNullOrBlank()) setTankName(0, p1Name)
+        val localUsername = PlayerProfileManager.loadUsername(getApplication())
+        val resolvedP1 = when {
+            !p1Name.isNullOrBlank() && p1Name != "Player 1" -> p1Name
+            localUsername.isNotBlank() -> localUsername
+            else -> p1Name
+        }
+        if (!resolvedP1.isNullOrBlank()) setTankName(0, resolvedP1)
         if (!p2Name.isNullOrBlank()) setTankName(1, p2Name)
     }
 
     fun loadCorrespondenceSlot(slotNumber: Int, matchId: String, turnCode: String, p1Name: String? = null, p2Name: String? = null): Boolean {
         currentMatchId.value = matchId
-        return loadCorrespondenceTurn(turnCode, p1Name, p2Name)
+        val localUsername = PlayerProfileManager.loadUsername(getApplication())
+        val decoded = CorrespondenceManager.decodeTurn(turnCode)
+        val resolvedP1 = if (decoded?.activeTankIndex == 0 && (p1Name.isNullOrBlank() || p1Name == "Player 1") && localUsername.isNotBlank()) {
+            localUsername
+        } else {
+            p1Name
+        }
+        val resolvedP2 = if (decoded?.activeTankIndex == 1 && (p2Name.isNullOrBlank() || p2Name == "Player 2") && localUsername.isNotBlank()) {
+            localUsername
+        } else {
+            p2Name
+        }
+        return loadCorrespondenceTurn(turnCode, resolvedP1, resolvedP2)
     }
 
     /**

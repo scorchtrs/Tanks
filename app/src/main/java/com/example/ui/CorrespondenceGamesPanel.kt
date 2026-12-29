@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.correspondence.CorrespondenceSlotState
 import com.example.correspondence.CorrespondenceSlotsManager
 import com.example.correspondence.MariaDbManager
+import com.example.correspondence.PlayerProfileManager
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,7 +85,25 @@ fun CorrespondenceGamesPanel(
     var isSavingNames by remember { mutableStateOf(false) }
     var namesError by remember { mutableStateOf<String?>(null) }
 
+    // Correspondence username (no password required yet)
+    var currentUsername by remember { mutableStateOf(PlayerProfileManager.loadUsername(context)) }
+    var showUsernameDialog by remember { mutableStateOf(currentUsername.isBlank()) }
+    var pendingSlotAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun requireUsername(action: () -> Unit) {
+        if (currentUsername.isBlank()) {
+            pendingSlotAction = action
+            showUsernameDialog = true
+        } else {
+            action()
+        }
+    }
+
     LaunchedEffect(Unit) {
+        currentUsername = PlayerProfileManager.loadUsername(context)
+        if (currentUsername.isBlank()) {
+            showUsernameDialog = true
+        }
         CorrespondenceSlotsManager.refreshAllSlots(context)
     }
 
@@ -154,6 +173,56 @@ fun CorrespondenceGamesPanel(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Player Username Bar (password support can be added later)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B1322), RoundedCornerShape(8.dp))
+                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))
+                    .clickable { showUsernameDialog = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("correspondence_username_bar"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Correspondence Username",
+                        tint = Color(0xFF00E5FF),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (currentUsername.isBlank()) {
+                            "Set Username (required to play)"
+                        } else {
+                            "Playing as: $currentUsername"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (currentUsername.isBlank()) Color(0xFFF59E0B) else Color(0xFF00E5FF)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (currentUsername.isBlank()) "SET" else "EDIT",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF94A3B8)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Edit Username",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+
             if (statusMessage != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -175,62 +244,77 @@ fun CorrespondenceGamesPanel(
                         actionsEnabled = slotLoadingIndex == null,
                         onPlayOrResume = {
                             if (slotLoadingIndex != null) return@CorrespondenceSlotItem
-                            slotLoadingIndex = slot.slotNumber
-                            statusMessage = null
-                            scope.launch {
-                                val config = MariaDbManager.loadConfig(context)
-                                if (config.user.isBlank()) {
-                                    slotLoadingIndex = null
-                                    onOpenSettings()
-                                    return@launch
-                                }
+                            requireUsername {
+                                slotLoadingIndex = slot.slotNumber
+                                statusMessage = null
+                                scope.launch {
+                                    val config = MariaDbManager.loadConfig(context)
+                                    if (config.user.isBlank()) {
+                                        slotLoadingIndex = null
+                                        onOpenSettings()
+                                        return@launch
+                                    }
 
-                                if (slot.existsOnServer) {
-                                    // Fetch latest turn
-                                    val res = MariaDbManager.fetchLatestTurn(context, slot.matchId)
-                                    slotLoadingIndex = null
-                                    res.fold(
-                                        onSuccess = { turnResult ->
-                                            if (turnResult != null) {
-                                                onPlaySlot(slot.slotNumber, slot.matchId, turnResult.turnCode, turnResult.p1Name, turnResult.p2Name)
-                                            } else {
-                                                // Start new match
-                                                onPlaySlot(slot.slotNumber, slot.matchId, null, slot.p1Name, slot.p2Name)
+                                    val preferredP1 = if (slot.p1Name.isBlank() || slot.p1Name == "Player 1") {
+                                        currentUsername.ifBlank { slot.p1Name }
+                                    } else {
+                                        slot.p1Name
+                                    }
+
+                                    if (slot.existsOnServer) {
+                                        // Fetch latest turn
+                                        val res = MariaDbManager.fetchLatestTurn(context, slot.matchId)
+                                        slotLoadingIndex = null
+                                        res.fold(
+                                            onSuccess = { turnResult ->
+                                                if (turnResult != null) {
+                                                    onPlaySlot(slot.slotNumber, slot.matchId, turnResult.turnCode, turnResult.p1Name, turnResult.p2Name)
+                                                } else {
+                                                    // Start new match
+                                                    onPlaySlot(slot.slotNumber, slot.matchId, null, preferredP1, slot.p2Name)
+                                                }
+                                            },
+                                            onFailure = { err ->
+                                                statusMessage = "Slot ${slot.slotNumber} error: ${err.localizedMessage}"
                                             }
-                                        },
-                                        onFailure = { err ->
-                                            statusMessage = "Slot ${slot.slotNumber} error: ${err.localizedMessage}"
-                                        }
-                                    )
-                                } else {
-                                    // New game
-                                    slotLoadingIndex = null
-                                    onPlaySlot(slot.slotNumber, slot.matchId, null, slot.p1Name, slot.p2Name)
+                                        )
+                                    } else {
+                                        // New game
+                                        slotLoadingIndex = null
+                                        onPlaySlot(slot.slotNumber, slot.matchId, null, preferredP1, slot.p2Name)
+                                    }
                                 }
                             }
                         },
                         onResetGame = {
                             if (slotLoadingIndex != null) return@CorrespondenceSlotItem
-                            slotLoadingIndex = slot.slotNumber
-                            statusMessage = null
-                            scope.launch {
-                                val config = MariaDbManager.loadConfig(context)
-                                if (config.user.isBlank()) {
-                                    slotLoadingIndex = null
-                                    onOpenSettings()
-                                    return@launch
-                                }
-                                val res = CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
-                                slotLoadingIndex = null
-                                res.fold(
-                                    onSuccess = { newMatchId ->
-                                        statusMessage = "Started new game $newMatchId (old match deleted)"
-                                        onPlaySlot(slot.slotNumber, newMatchId, null, slot.p1Name, slot.p2Name)
-                                    },
-                                    onFailure = { err ->
-                                        statusMessage = "Slot ${slot.slotNumber} new game error: ${err.localizedMessage ?: "Failed to reset match"}"
+                            requireUsername {
+                                slotLoadingIndex = slot.slotNumber
+                                statusMessage = null
+                                scope.launch {
+                                    val config = MariaDbManager.loadConfig(context)
+                                    if (config.user.isBlank()) {
+                                        slotLoadingIndex = null
+                                        onOpenSettings()
+                                        return@launch
                                     }
-                                )
+                                    val res = CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
+                                    slotLoadingIndex = null
+                                    res.fold(
+                                        onSuccess = { newMatchId ->
+                                            val preferredP1 = if (slot.p1Name.isBlank() || slot.p1Name == "Player 1") {
+                                                currentUsername.ifBlank { slot.p1Name }
+                                            } else {
+                                                slot.p1Name
+                                            }
+                                            statusMessage = "Started new game $newMatchId (old match deleted)"
+                                            onPlaySlot(slot.slotNumber, newMatchId, null, preferredP1, slot.p2Name)
+                                        },
+                                        onFailure = { err ->
+                                            statusMessage = "Slot ${slot.slotNumber} new game error: ${err.localizedMessage ?: "Failed to reset match"}"
+                                        }
+                                    )
+                                }
                             }
                         },
                         onEditMatchId = {
@@ -239,7 +323,11 @@ fun CorrespondenceGamesPanel(
                         },
                         onEditPlayerNames = {
                             editingNamesSlot = slot
-                            editP1Name = slot.p1Name
+                            editP1Name = if (slot.p1Name.isBlank() || slot.p1Name == "Player 1") {
+                                currentUsername.ifBlank { slot.p1Name }
+                            } else {
+                                slot.p1Name
+                            }
                             editP2Name = slot.p2Name
                             namesError = null
                         }
@@ -411,6 +499,24 @@ fun CorrespondenceGamesPanel(
             containerColor = Color(0xFF0F172A),
             textContentColor = Color.White,
             titleContentColor = Color.White
+        )
+    }
+
+    if (showUsernameDialog) {
+        UsernamePromptDialog(
+            initialUsername = currentUsername,
+            allowDismiss = currentUsername.isNotBlank(),
+            onSave = { savedName ->
+                currentUsername = PlayerProfileManager.saveUsername(context, savedName)
+                showUsernameDialog = false
+                val pending = pendingSlotAction
+                pendingSlotAction = null
+                pending?.invoke()
+            },
+            onDismiss = {
+                pendingSlotAction = null
+                showUsernameDialog = false
+            }
         )
     }
 }

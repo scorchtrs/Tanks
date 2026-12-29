@@ -76,6 +76,24 @@ object CorrespondenceSlotsManager {
     suspend fun resetSlotGame(context: Context, slotNumber: Int): Result<Boolean> = withContext(Dispatchers.IO) {
         val matchId = getSlotMatchId(context, slotNumber)
         val res = MariaDbManager.resetMatch(context, matchId)
+        if (res.isSuccess) {
+            _slotsState.value = _slotsState.value.map { slot ->
+                if (slot.slotNumber == slotNumber) {
+                    slot.copy(
+                        turnNumber = 0,
+                        roundNumber = 1,
+                        activeTankIndex = 0,
+                        isGameOver = false,
+                        winnerName = "",
+                        lastUpdated = "",
+                        existsOnServer = false,
+                        isLoading = false
+                    )
+                } else {
+                    slot
+                }
+            }
+        }
         refreshAllSlots(context)
         res
     }
@@ -101,8 +119,9 @@ object CorrespondenceSlotsManager {
 
         result.fold(
             onSuccess = { map ->
+                val normalizedMap = map.mapKeys { it.key.trim().lowercase() }
                 val updated = currentSlots.map { slot ->
-                    val serverSummary = map[slot.matchId]
+                    val serverSummary = normalizedMap[slot.matchId.trim().lowercase()]
                     if (serverSummary != null) {
                         slot.copy(
                             turnNumber = serverSummary.turnNumber,

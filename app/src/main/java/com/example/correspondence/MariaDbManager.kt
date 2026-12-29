@@ -256,8 +256,10 @@ object MariaDbManager {
                             val p1 = rs.getString("p1_name") ?: "Player 1"
                             val p2 = rs.getString("p2_name") ?: "Player 2"
 
-                            val decoded = CorrespondenceManager.decodeTurn(code)
-                            if (decoded != null) {
+                            val decoded = if (code.isNotBlank()) CorrespondenceManager.decodeTurn(code) else null
+                            if (code.isBlank()) {
+                                Result.success(null)
+                            } else if (decoded != null) {
                                 val isGameOver = decoded.isGameOver || (decoded.p1Health <= 0 || decoded.p2Health <= 0)
                                 var winner = decoded.winnerName
                                 if (winner.isBlank() && isGameOver) {
@@ -342,6 +344,9 @@ object MariaDbManager {
                             val p1Name = rs.getString("p1_name") ?: "Player 1"
                             val p2Name = rs.getString("p2_name") ?: "Player 2"
                             val code = rs.getString("turn_code") ?: ""
+                            if (code.isBlank()) {
+                                continue
+                            }
 
                             var isGameOver = false
                             var winnerName = ""
@@ -400,24 +405,45 @@ object MariaDbManager {
         matchId: String
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         val config = loadConfig(context)
-        if (config.user.isBlank()) return@withContext Result.failure(IllegalStateException("No credentials"))
+        if (config.user.isBlank()) return@withContext Result.failure(IllegalStateException("MariaDB username is not configured"))
+        val trimmedId = matchId.trim()
         try {
             getConnection(config).use { conn ->
-                val sql = "DELETE FROM scorched_matches WHERE match_id = ?"
-                conn.prepareStatement(sql).use { ps ->
-                    ps.setString(1, matchId.trim())
-                    ps.executeUpdate()
+                initTables(conn)
+                var cleared = false
+                try {
+                    val sql = "DELETE FROM scorched_matches WHERE match_id = ?"
+                    conn.prepareStatement(sql).use { ps ->
+                        ps.setString(1, trimmedId)
+                        ps.executeUpdate()
+                    }
+                    cleared = true
+                } catch (deleteErr: Exception) {
+                    Log.w(TAG, "DELETE failed for match $trimmedId, falling back to UPDATE reset: ${deleteErr.message}")
+                    val updateSql = """
+                        UPDATE scorched_matches
+                        SET turn_number = 0, round_number = 1, active_tank_index = 0, last_weapon = '', turn_code = '', last_updated = CURRENT_TIMESTAMP
+                        WHERE match_id = ?
+                    """.trimIndent()
+                    conn.prepareStatement(updateSql).use { ps ->
+                        ps.setString(1, trimmedId)
+                        ps.executeUpdate()
+                    }
+                    cleared = true
                 }
+
                 try {
                     val sqlHist = "DELETE FROM scorched_turn_history WHERE match_id = ?"
                     conn.prepareStatement(sqlHist).use { ps ->
-                        ps.setString(1, matchId.trim())
+                        ps.setString(1, trimmedId)
                         ps.executeUpdate()
                     }
                 } catch (_: Exception) {}
-                Result.success(true)
+
+                Result.success(cleared)
             }
         } catch (e: Exception) {
+            Log.e(TAG, "Failed to reset match $trimmedId", e)
             Result.failure(e)
         }
     }
@@ -451,6 +477,9 @@ object MariaDbManager {
                             val p1Name = rs.getString("p1_name") ?: "Player 1"
                             val p2Name = rs.getString("p2_name") ?: "Player 2"
                             val code = rs.getString("turn_code") ?: ""
+                            if (code.isBlank()) {
+                                continue
+                            }
 
                             var isGameOver = false
                             var winnerName = ""

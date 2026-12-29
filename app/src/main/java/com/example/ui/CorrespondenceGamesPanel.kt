@@ -170,7 +170,9 @@ fun CorrespondenceGamesPanel(
                     CorrespondenceSlotItem(
                         slot = slot,
                         isLoadingAction = slotLoadingIndex == slot.slotNumber,
+                        actionsEnabled = slotLoadingIndex == null,
                         onPlayOrResume = {
+                            if (slotLoadingIndex != null) return@CorrespondenceSlotItem
                             slotLoadingIndex = slot.slotNumber
                             statusMessage = null
                             scope.launch {
@@ -206,10 +208,26 @@ fun CorrespondenceGamesPanel(
                             }
                         },
                         onResetGame = {
+                            if (slotLoadingIndex != null) return@CorrespondenceSlotItem
+                            slotLoadingIndex = slot.slotNumber
+                            statusMessage = null
                             scope.launch {
-                                slotLoadingIndex = slot.slotNumber
-                                CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
+                                val config = MariaDbManager.loadConfig(context)
+                                if (config.user.isBlank()) {
+                                    slotLoadingIndex = null
+                                    onOpenSettings()
+                                    return@launch
+                                }
+                                val res = CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
                                 slotLoadingIndex = null
+                                res.fold(
+                                    onSuccess = {
+                                        onPlaySlot(slot.slotNumber, slot.matchId, null, slot.p1Name, slot.p2Name)
+                                    },
+                                    onFailure = { err ->
+                                        statusMessage = "Slot ${slot.slotNumber} new game error: ${err.localizedMessage ?: "Failed to reset match"}"
+                                    }
+                                )
                             }
                         },
                         onEditMatchId = {
@@ -359,6 +377,7 @@ fun CorrespondenceGamesPanel(
 private fun CorrespondenceSlotItem(
     slot: CorrespondenceSlotState,
     isLoadingAction: Boolean,
+    actionsEnabled: Boolean,
     onPlayOrResume: () -> Unit,
     onResetGame: () -> Unit,
     onEditMatchId: () -> Unit,
@@ -521,6 +540,7 @@ private fun CorrespondenceSlotItem(
                     // Start fresh game after game over
                     Button(
                         onClick = onResetGame,
+                        enabled = actionsEnabled,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                         modifier = Modifier.testTag("reset_slot_${slot.slotNumber}")
@@ -537,6 +557,7 @@ private fun CorrespondenceSlotItem(
                     // Play or Resume
                     Button(
                         onClick = onPlayOrResume,
+                        enabled = actionsEnabled,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (slot.existsOnServer) Color(0xFF10B981) else Color(0xFF0284C7)

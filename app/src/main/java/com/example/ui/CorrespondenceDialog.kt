@@ -232,16 +232,17 @@ fun CorrespondenceShareDialog(
                         ) {
                             OutlinedTextField(
                                 value = currentMatchId,
-                                onValueChange = { currentMatchId = it },
-                                label = { Text("Match ID", fontSize = 11.sp) },
+                                onValueChange = { },
+                                readOnly = true,
+                                label = { Text("Fixed Slot ID", fontSize = 11.sp) },
                                 modifier = Modifier.weight(1.8f),
                                 shape = RoundedCornerShape(8.dp),
                                 singleLine = true,
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color(0xFF0F172A),
                                     unfocusedContainerColor = Color(0xFF0F172A),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
+                                    focusedTextColor = Color(0xFF94A3B8),
+                                    unfocusedTextColor = Color(0xFF94A3B8)
                                 )
                             )
 
@@ -432,7 +433,7 @@ fun CorrespondenceImportDialog(
 
     var selectedTab by remember { mutableStateOf(0) } // 0: MariaDB, 1: Paste Code
     var matchIdInput by remember {
-        mutableStateOf(prefs.getString("last_active_match_id", "EARTH-ALPHA-1") ?: "EARTH-ALPHA-1")
+        mutableStateOf(prefs.getString("last_active_match_id", "EARTH-GAME-1") ?: "EARTH-GAME-1")
     }
     var inputCode by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -595,7 +596,7 @@ fun CorrespondenceImportDialog(
                                 matchIdInput = it
                                 errorMessage = null
                             },
-                            label = { Text("Match ID (e.g. EARTH-ALPHA-1)", fontSize = 11.sp) },
+                            label = { Text("Match ID (EARTH-GAME-1 to 5)", fontSize = 11.sp) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                             singleLine = true,

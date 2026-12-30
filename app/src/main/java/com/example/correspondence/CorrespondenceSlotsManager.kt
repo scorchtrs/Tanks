@@ -26,27 +26,37 @@ data class CorrespondenceSlotState(
 
 object CorrespondenceSlotsManager {
     private const val PREFS_NAME = "scorched_slots_prefs"
-    private const val KEY_SLOT_PREFIX = "slot_match_id_"
     private const val KEY_P1_PREFIX = "slot_p1_name_"
     private const val KEY_P2_PREFIX = "slot_p2_name_"
+    private const val KEY_SLOT_PREFIX = "slot_match_id_"
     private const val KEY_USED_IDS = "used_match_ids"
-    private const val UNIQUE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    val FIXED_SLOT_IDS: List<String> = listOf(
+        "EARTH-GAME-1",
+        "EARTH-GAME-2",
+        "EARTH-GAME-3",
+        "EARTH-GAME-4",
+        "EARTH-GAME-5"
+    )
     const val TOTAL_SLOTS = 5
 
     private val _slotsState = MutableStateFlow<List<CorrespondenceSlotState>>(
         (1..TOTAL_SLOTS).map { slot ->
             CorrespondenceSlotState(
                 slotNumber = slot,
-                matchId = "EARTH-GAME-$slot",
+                matchId = FIXED_SLOT_IDS[slot - 1],
                 title = "Game $slot"
             )
         }
     )
     val slotsState: StateFlow<List<CorrespondenceSlotState>> = _slotsState.asStateFlow()
 
+    fun getSlotMatchId(slotNumber: Int): String {
+        return FIXED_SLOT_IDS[(slotNumber - 1).coerceIn(0, TOTAL_SLOTS - 1)]
+    }
+
     fun getSlotMatchId(context: Context, slotNumber: Int): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString("$KEY_SLOT_PREFIX$slotNumber", "EARTH-GAME-$slotNumber") ?: "EARTH-GAME-$slotNumber"
+        return getSlotMatchId(slotNumber)
     }
 
     fun getSlotPlayerNames(context: Context, slotNumber: Int): Pair<String, String> {
@@ -64,46 +74,19 @@ object CorrespondenceSlotsManager {
             .apply()
     }
 
-    private fun recordUsedMatchIds(context: Context, vararg matchIds: String) {
+    private fun clearLegacySlotIdOverrides(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val updated = (prefs.getStringSet(KEY_USED_IDS, emptySet()) ?: emptySet()).toMutableSet()
-        for (id in matchIds) {
-            val clean = id.trim().uppercase()
-            if (clean.isNotBlank()) updated.add(clean)
-        }
-        prefs.edit().putStringSet(KEY_USED_IDS, updated).apply()
-    }
-
-    private fun getLocalUsedMatchIds(context: Context): Set<String> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val ids = (prefs.getStringSet(KEY_USED_IDS, emptySet()) ?: emptySet()).map { it.trim().uppercase() }.toMutableSet()
+        val editor = prefs.edit()
         for (slotNum in 1..TOTAL_SLOTS) {
-            ids.add(getSlotMatchId(context, slotNum).trim().uppercase())
+            editor.remove("$KEY_SLOT_PREFIX$slotNum")
         }
-        return ids
-    }
+        editor.remove(KEY_USED_IDS).apply()
 
-    private fun generateUniqueMatchId(slotNumber: Int, existingIds: Set<String>): String {
-        val normalizedExisting = existingIds.map { it.trim().uppercase() }.toSet()
-        val rand = kotlin.random.Random.Default
-        repeat(200) {
-            val code = (1..4).map { UNIQUE_CODE_CHARS[rand.nextInt(UNIQUE_CODE_CHARS.length)] }.joinToString("")
-            val candidate = "EARTH-GAME-$slotNumber-$code"
-            if (candidate !in normalizedExisting) return candidate
+        val dbPrefs = context.getSharedPreferences("scorched_mariadb_prefs", Context.MODE_PRIVATE)
+        val lastId = dbPrefs.getString("last_active_match_id", null)
+        if (lastId != null && lastId !in FIXED_SLOT_IDS) {
+            dbPrefs.edit().putString("last_active_match_id", FIXED_SLOT_IDS[0]).apply()
         }
-        return "EARTH-GAME-$slotNumber-${System.currentTimeMillis().toString(36).uppercase().takeLast(6)}"
-    }
-
-    fun setSlotMatchId(context: Context, slotNumber: Int, matchId: String) {
-        val cleanId = matchId.trim()
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString("$KEY_SLOT_PREFIX$slotNumber", cleanId).apply()
-        recordUsedMatchIds(context, cleanId)
-
-        val updated = _slotsState.value.map { slot ->
-            if (slot.slotNumber == slotNumber) slot.copy(matchId = cleanId) else slot
-        }
-        _slotsState.value = updated
     }
 
     /**
@@ -135,33 +118,22 @@ object CorrespondenceSlotsManager {
     }
 
     /**
-     * Deletes the completed match from MariaDB, assigns a brand-new unused unique Match ID to the slot,
-     * and returns that new Match ID on success.
+     * Deletes the completed match from MariaDB while keeping the slot's static EARTH-GAME-<n> Match ID.
      */
     suspend fun resetSlotGame(context: Context, slotNumber: Int): Result<String> = withContext(Dispatchers.IO) {
-        val oldMatchId = getSlotMatchId(context, slotNumber)
-        val usedIds = getLocalUsedMatchIds(context).toMutableSet()
-        usedIds.add(oldMatchId.trim().uppercase())
-        MariaDbManager.fetchAllUsedMatchIds(context).getOrNull()?.let { serverIds ->
-            usedIds.addAll(serverIds)
-        }
-
-        val deleteRes = MariaDbManager.resetMatch(context, oldMatchId)
+        val matchId = getSlotMatchId(slotNumber)
+        val deleteRes = MariaDbManager.resetMatch(context, matchId)
         if (deleteRes.isFailure) {
             return@withContext Result.failure(
-                deleteRes.exceptionOrNull() ?: IllegalStateException("Failed to delete completed game")
+                deleteRes.exceptionOrNull() ?: IllegalStateException("Failed to reset game")
             )
         }
-
-        val newMatchId = generateUniqueMatchId(slotNumber, usedIds)
-        recordUsedMatchIds(context, oldMatchId, newMatchId)
-        setSlotMatchId(context, slotNumber, newMatchId)
 
         val (savedP1, savedP2) = getSlotPlayerNames(context, slotNumber)
         _slotsState.value = _slotsState.value.map { slot ->
             if (slot.slotNumber == slotNumber) {
                 slot.copy(
-                    matchId = newMatchId,
+                    matchId = matchId,
                     turnNumber = 0,
                     roundNumber = 1,
                     activeTankIndex = 0,
@@ -178,14 +150,14 @@ object CorrespondenceSlotsManager {
             }
         }
         refreshAllSlots(context)
-        Result.success(newMatchId)
+        Result.success(matchId)
     }
 
     /**
      * Deletes the game currently occupying a slot from MariaDB and resets the slot to empty.
      */
     suspend fun deleteSlotGame(context: Context, slotNumber: Int): Result<Boolean> = withContext(Dispatchers.IO) {
-        val matchId = getSlotMatchId(context, slotNumber)
+        val matchId = getSlotMatchId(slotNumber)
         val deleteRes = MariaDbManager.resetMatch(context, matchId)
         if (deleteRes.isFailure) {
             return@withContext Result.failure(
@@ -193,11 +165,11 @@ object CorrespondenceSlotsManager {
             )
         }
 
-        recordUsedMatchIds(context, matchId)
         saveSlotPlayerNamesLocal(context, slotNumber, "Player 1", "Player 2")
         _slotsState.value = _slotsState.value.map { slot ->
             if (slot.slotNumber == slotNumber) {
                 slot.copy(
+                    matchId = matchId,
                     turnNumber = 0,
                     roundNumber = 1,
                     activeTankIndex = 0,
@@ -218,12 +190,44 @@ object CorrespondenceSlotsManager {
     }
 
     /**
-     * Initializes slots from preferences and fetches their live status from MariaDB earth.
+     * Wipes all matches and history in MariaDB and resets all 5 fixed slots locally so the database starts fresh.
+     */
+    suspend fun resetDatabaseFresh(context: Context): Result<Boolean> = withContext(Dispatchers.IO) {
+        val res = MariaDbManager.resetAllMatchesForFreshStart(context, FIXED_SLOT_IDS)
+        if (res.isFailure) {
+            return@withContext Result.failure(
+                res.exceptionOrNull() ?: IllegalStateException("Failed to reset database")
+            )
+        }
+
+        clearLegacySlotIdOverrides(context)
+        for (slotNum in 1..TOTAL_SLOTS) {
+            saveSlotPlayerNamesLocal(context, slotNum, "Player 1", "Player 2")
+        }
+        _slotsState.value = (1..TOTAL_SLOTS).map { slot ->
+            CorrespondenceSlotState(
+                slotNumber = slot,
+                matchId = FIXED_SLOT_IDS[slot - 1],
+                title = "Game $slot",
+                p1Name = "Player 1",
+                p2Name = "Player 2",
+                isGameOver = false,
+                winnerName = "",
+                lastUpdated = "",
+                existsOnServer = false,
+                isLoading = false
+            )
+        }
+        Result.success(true)
+    }
+
+    /**
+     * Initializes the 5 fixed slots, cleans up non-canonical server rows, and fetches live status from MariaDB earth.
      */
     suspend fun refreshAllSlots(context: Context) = withContext(Dispatchers.IO) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        clearLegacySlotIdOverrides(context)
         val currentSlots = (1..TOTAL_SLOTS).map { slotNum ->
-            val matchId = prefs.getString("$KEY_SLOT_PREFIX$slotNum", "EARTH-GAME-$slotNum") ?: "EARTH-GAME-$slotNum"
+            val matchId = FIXED_SLOT_IDS[slotNum - 1]
             val (p1, p2) = getSlotPlayerNames(context, slotNum)
             CorrespondenceSlotState(
                 slotNumber = slotNum,
@@ -236,7 +240,13 @@ object CorrespondenceSlotsManager {
         }
         _slotsState.value = currentSlots
 
-        val matchIds = currentSlots.map { it.matchId }
+        // Remove any legacy non-canonical match IDs from the database
+        val config = MariaDbManager.loadConfig(context)
+        if (config.user.isNotBlank()) {
+            MariaDbManager.cleanupDatabaseForFixedSlots(context, FIXED_SLOT_IDS)
+        }
+
+        val matchIds = FIXED_SLOT_IDS
         val result = MariaDbManager.fetchMatchesForSlots(context, matchIds)
 
         result.fold(

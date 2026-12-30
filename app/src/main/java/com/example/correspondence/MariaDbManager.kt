@@ -510,6 +510,88 @@ object MariaDbManager {
     }
 
     /**
+     * Deletes any matches or history rows whose match_id is not one of the allowed fixed slot IDs.
+     */
+    suspend fun cleanupDatabaseForFixedSlots(
+        context: Context,
+        allowedMatchIds: List<String>
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        val config = loadConfig(context)
+        if (config.user.isBlank()) return@withContext Result.failure(IllegalStateException("MariaDB username is not configured"))
+        if (allowedMatchIds.isEmpty()) return@withContext Result.success(0)
+        try {
+            getConnection(config).use { conn ->
+                initTables(conn)
+                val placeholders = allowedMatchIds.joinToString(",") { "?" }
+                var removed = 0
+                try {
+                    val sql = "DELETE FROM scorched_matches WHERE match_id NOT IN ($placeholders)"
+                    conn.prepareStatement(sql).use { ps ->
+                        allowedMatchIds.forEachIndexed { idx, id -> ps.setString(idx + 1, id.trim()) }
+                        removed = ps.executeUpdate()
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not DELETE non-fixed matches: ${e.message}")
+                }
+                try {
+                    val histSql = "DELETE FROM scorched_turn_history WHERE match_id NOT IN ($placeholders)"
+                    conn.prepareStatement(histSql).use { ps ->
+                        allowedMatchIds.forEachIndexed { idx, id -> ps.setString(idx + 1, id.trim()) }
+                        ps.executeUpdate()
+                    }
+                } catch (_: Exception) {}
+                Result.success(removed)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clean up non-fixed match IDs", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Wipes all matches and turn history so only clean empty fixed slots remain.
+     */
+    suspend fun resetAllMatchesForFreshStart(
+        context: Context,
+        allowedMatchIds: List<String>
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val config = loadConfig(context)
+        if (config.user.isBlank()) return@withContext Result.failure(IllegalStateException("MariaDB username is not configured"))
+        try {
+            getConnection(config).use { conn ->
+                initTables(conn)
+                try {
+                    conn.createStatement().use { stmt ->
+                        stmt.executeUpdate("DELETE FROM scorched_matches")
+                    }
+                } catch (deleteErr: Exception) {
+                    Log.w(TAG, "DELETE ALL failed, falling back to UPDATE reset on fixed slots: ${deleteErr.message}")
+                    val updateSql = """
+                        UPDATE scorched_matches
+                        SET turn_number = 0, round_number = 1, active_tank_index = 0, p1_name = 'Player 1', p2_name = 'Player 2', last_weapon = '', turn_code = '', last_updated = CURRENT_TIMESTAMP
+                        WHERE match_id = ?
+                    """.trimIndent()
+                    conn.prepareStatement(updateSql).use { ps ->
+                        for (id in allowedMatchIds) {
+                            ps.setString(1, id.trim())
+                            ps.executeUpdate()
+                        }
+                    }
+                }
+                try {
+                    conn.createStatement().use { stmt ->
+                        stmt.executeUpdate("DELETE FROM scorched_turn_history")
+                    }
+                } catch (_: Exception) {}
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to reset database for fresh start", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Lists active matches from MariaDB.
      */
     suspend fun listActiveMatches(

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HourglassTop
@@ -75,9 +76,10 @@ fun CorrespondenceGamesPanel(
     var slotLoadingIndex by remember { mutableStateOf<Int?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    // Dialog to rename slot's matchId
-    var editingSlot by remember { mutableStateOf<CorrespondenceSlotState?>(null) }
-    var editMatchIdText by remember { mutableStateOf("") }
+    // Dialog to confirm resetting the entire database to fresh empty EARTH-GAME-1..5 slots
+    var showResetDbDialog by remember { mutableStateOf(false) }
+    var isResettingDb by remember { mutableStateOf(false) }
+    var resetDbError by remember { mutableStateOf<String?>(null) }
 
     // Dialog to rename player commanders
     var editingNamesSlot by remember { mutableStateOf<CorrespondenceSlotState?>(null) }
@@ -168,6 +170,16 @@ fun CorrespondenceGamesPanel(
                         } else {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh slots", tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                         }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            resetDbError = null
+                            showResetDbDialog = true
+                        },
+                        modifier = Modifier.testTag("reset_database_button")
+                    ) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = "Reset Database", tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
                     }
 
                     IconButton(
@@ -307,14 +319,14 @@ fun CorrespondenceGamesPanel(
                                     val res = CorrespondenceSlotsManager.resetSlotGame(context, slot.slotNumber)
                                     slotLoadingIndex = null
                                     res.fold(
-                                        onSuccess = { newMatchId ->
+                                        onSuccess = { matchId ->
                                             val preferredP1 = if (slot.p1Name.isBlank() || slot.p1Name == "Player 1") {
                                                 currentUsername.ifBlank { slot.p1Name }
                                             } else {
                                                 slot.p1Name
                                             }
-                                            statusMessage = "Started new game $newMatchId (old match deleted)"
-                                            onPlaySlot(slot.slotNumber, newMatchId, null, preferredP1, slot.p2Name)
+                                            statusMessage = "Started fresh game in $matchId"
+                                            onPlaySlot(slot.slotNumber, matchId, null, preferredP1, slot.p2Name)
                                         },
                                         onFailure = { err ->
                                             statusMessage = "Slot ${slot.slotNumber} new game error: ${err.localizedMessage ?: "Failed to reset match"}"
@@ -322,10 +334,6 @@ fun CorrespondenceGamesPanel(
                                     )
                                 }
                             }
-                        },
-                        onEditMatchId = {
-                            editingSlot = slot
-                            editMatchIdText = slot.matchId
                         },
                         onEditPlayerNames = {
                             editingNamesSlot = slot
@@ -348,54 +356,75 @@ fun CorrespondenceGamesPanel(
         }
     }
 
-    // Dialog to edit/rename Match ID for a slot
-    if (editingSlot != null) {
-        val slot = editingSlot!!
+    // Dialog to confirm wiping the database to start fresh with EARTH-GAME-1..5 only
+    if (showResetDbDialog) {
         AlertDialog(
-            onDismissRequest = { editingSlot = null },
+            onDismissRequest = { if (!isResettingDb) showResetDbDialog = false },
             title = {
-                Text("Configure Slot ${slot.slotNumber} Match ID", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Reset Database & Start Fresh?", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
                     Text(
-                        "Set the Match ID used on database 'earth' for this slot. Share this same ID with your opponent so both connect to the same battle.",
-                        fontSize = 11.sp,
-                        color = Color(0xFF94A3B8)
+                        text = "This will delete all matches and turn history on the MariaDB server and reset all 5 fixed slots (EARTH-GAME-1 to EARTH-GAME-5) to empty.",
+                        fontSize = 12.sp,
+                        color = Color(0xFFCBD5E1)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = editMatchIdText,
-                        onValueChange = { editMatchIdText = it.uppercase() },
-                        label = { Text("Match ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF1E293B),
-                            unfocusedContainerColor = Color(0xFF1E293B),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                    if (resetDbError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = resetDbError!!,
+                            fontSize = 11.sp,
+                            color = Color(0xFFF87171),
+                            fontWeight = FontWeight.Bold
                         )
-                    )
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isResettingDb,
                     onClick = {
-                        if (editMatchIdText.isNotBlank()) {
-                            CorrespondenceSlotsManager.setSlotMatchId(context, slot.slotNumber, editMatchIdText.trim())
-                            scope.launch { CorrespondenceSlotsManager.refreshAllSlots(context) }
+                        isResettingDb = true
+                        resetDbError = null
+                        statusMessage = null
+                        scope.launch {
+                            val config = MariaDbManager.loadConfig(context)
+                            if (config.user.isBlank()) {
+                                isResettingDb = false
+                                showResetDbDialog = false
+                                onOpenSettings()
+                                return@launch
+                            }
+                            val res = CorrespondenceSlotsManager.resetDatabaseFresh(context)
+                            isResettingDb = false
+                            res.fold(
+                                onSuccess = {
+                                    statusMessage = "Database cleaned! EARTH-GAME-1 to EARTH-GAME-5 are ready."
+                                    showResetDbDialog = false
+                                },
+                                onFailure = { err ->
+                                    resetDbError = "Reset failed: ${err.localizedMessage ?: "Database error"}"
+                                }
+                            )
                         }
-                        editingSlot = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier.testTag("confirm_reset_database_button")
                 ) {
-                    Text("SAVE")
+                    if (isResettingDb) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Text("RESET ALL", fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { editingSlot = null }) {
-                    Text("CANCEL")
+                OutlinedButton(
+                    enabled = !isResettingDb,
+                    onClick = { showResetDbDialog = false }
+                ) {
+                    Text("CANCEL", color = Color(0xFF94A3B8))
                 }
             },
             containerColor = Color(0xFF0F172A),
@@ -616,7 +645,6 @@ private fun CorrespondenceSlotItem(
     actionsEnabled: Boolean,
     onPlayOrResume: () -> Unit,
     onResetGame: () -> Unit,
-    onEditMatchId: () -> Unit,
     onEditPlayerNames: () -> Unit,
     onDeleteGame: () -> Unit
 ) {
@@ -671,18 +699,6 @@ private fun CorrespondenceSlotItem(
                         fontFamily = FontFamily.Monospace,
                         color = Color.White
                     )
-
-                    IconButton(
-                        onClick = onEditMatchId,
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Edit Match ID",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
                 }
 
                 // Player Names Line with Change Name Icon

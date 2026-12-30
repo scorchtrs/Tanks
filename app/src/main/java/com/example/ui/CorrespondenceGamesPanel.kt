@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HourglassTop
@@ -84,6 +85,11 @@ fun CorrespondenceGamesPanel(
     var editP2Name by remember { mutableStateOf("") }
     var isSavingNames by remember { mutableStateOf(false) }
     var namesError by remember { mutableStateOf<String?>(null) }
+
+    // Dialog to confirm deleting an occupied slot's game
+    var deletingSlot by remember { mutableStateOf<CorrespondenceSlotState?>(null) }
+    var isDeletingGame by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     // Correspondence username (no password required yet)
     var currentUsername by remember { mutableStateOf(PlayerProfileManager.loadUsername(context)) }
@@ -330,6 +336,11 @@ fun CorrespondenceGamesPanel(
                             }
                             editP2Name = slot.p2Name
                             namesError = null
+                        },
+                        onDeleteGame = {
+                            if (slotLoadingIndex != null) return@CorrespondenceSlotItem
+                            deleteError = null
+                            deletingSlot = slot
                         }
                     )
                 }
@@ -519,6 +530,83 @@ fun CorrespondenceGamesPanel(
             }
         )
     }
+
+    if (deletingSlot != null) {
+        val slot = deletingSlot!!
+        AlertDialog(
+            onDismissRequest = { if (!isDeletingGame) deletingSlot = null },
+            title = {
+                Text("Delete Slot ${slot.slotNumber} Game?", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "This will permanently delete match ${slot.matchId} (${slot.p1Name} vs ${slot.p2Name}) from the database and free up Slot ${slot.slotNumber}.",
+                        fontSize = 12.sp,
+                        color = Color(0xFFCBD5E1)
+                    )
+                    if (deleteError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = deleteError!!,
+                            fontSize = 11.sp,
+                            color = Color(0xFFF87171),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDeletingGame,
+                    onClick = {
+                        isDeletingGame = true
+                        deleteError = null
+                        statusMessage = null
+                        scope.launch {
+                            val config = MariaDbManager.loadConfig(context)
+                            if (config.user.isBlank()) {
+                                isDeletingGame = false
+                                deletingSlot = null
+                                onOpenSettings()
+                                return@launch
+                            }
+                            val res = CorrespondenceSlotsManager.deleteSlotGame(context, slot.slotNumber)
+                            isDeletingGame = false
+                            res.fold(
+                                onSuccess = {
+                                    statusMessage = "Deleted game ${slot.matchId} from Slot ${slot.slotNumber}"
+                                    deletingSlot = null
+                                },
+                                onFailure = { err ->
+                                    deleteError = "Delete failed: ${err.localizedMessage ?: "Database error"}"
+                                }
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier.testTag("confirm_delete_slot_${slot.slotNumber}")
+                ) {
+                    if (isDeletingGame) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Text("DELETE", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    enabled = !isDeletingGame,
+                    onClick = { deletingSlot = null }
+                ) {
+                    Text("CANCEL", color = Color(0xFF94A3B8))
+                }
+            },
+            containerColor = Color(0xFF0F172A),
+            textContentColor = Color.White,
+            titleContentColor = Color.White
+        )
+    }
 }
 
 @Composable
@@ -529,7 +617,8 @@ private fun CorrespondenceSlotItem(
     onPlayOrResume: () -> Unit,
     onResetGame: () -> Unit,
     onEditMatchId: () -> Unit,
-    onEditPlayerNames: () -> Unit
+    onEditPlayerNames: () -> Unit,
+    onDeleteGame: () -> Unit
 ) {
     val borderColor = when {
         slot.isGameOver -> Color(0xFFEAB308)
@@ -723,6 +812,20 @@ private fun CorrespondenceSlotItem(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
+                if (slot.existsOnServer || slot.isGameOver) {
+                    IconButton(
+                        onClick = onDeleteGame,
+                        enabled = actionsEnabled,
+                        modifier = Modifier.testTag("delete_slot_${slot.slotNumber}")
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete game in Slot ${slot.slotNumber}",
+                            tint = if (actionsEnabled) Color(0xFFF87171) else Color(0xFF64748B),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

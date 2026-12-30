@@ -182,6 +182,42 @@ object CorrespondenceSlotsManager {
     }
 
     /**
+     * Deletes the game currently occupying a slot from MariaDB and resets the slot to empty.
+     */
+    suspend fun deleteSlotGame(context: Context, slotNumber: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        val matchId = getSlotMatchId(context, slotNumber)
+        val deleteRes = MariaDbManager.resetMatch(context, matchId)
+        if (deleteRes.isFailure) {
+            return@withContext Result.failure(
+                deleteRes.exceptionOrNull() ?: IllegalStateException("Failed to delete game")
+            )
+        }
+
+        recordUsedMatchIds(context, matchId)
+        saveSlotPlayerNamesLocal(context, slotNumber, "Player 1", "Player 2")
+        _slotsState.value = _slotsState.value.map { slot ->
+            if (slot.slotNumber == slotNumber) {
+                slot.copy(
+                    turnNumber = 0,
+                    roundNumber = 1,
+                    activeTankIndex = 0,
+                    p1Name = "Player 1",
+                    p2Name = "Player 2",
+                    isGameOver = false,
+                    winnerName = "",
+                    lastUpdated = "",
+                    existsOnServer = false,
+                    isLoading = false
+                )
+            } else {
+                slot
+            }
+        }
+        refreshAllSlots(context)
+        Result.success(true)
+    }
+
+    /**
      * Initializes slots from preferences and fetches their live status from MariaDB earth.
      */
     suspend fun refreshAllSlots(context: Context) = withContext(Dispatchers.IO) {
